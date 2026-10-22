@@ -139,10 +139,17 @@ function planilla(){
   clearTimeout(planTimer);
   planTimer=setTimeout(async()=>{
     const ids=[...toSync]; toSync.clear();
-    try{
-      const idToken=await pase();
-      for(const sala of ids) await fetch(PLANILLA_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({sala,idToken})});
-    }catch(e){ ids.forEach(i=>toSync.add(i)); }
+    let idToken;
+    try{ idToken=await pase(); }catch(e){ ids.forEach(i=>toSync.add(i)); setStatus("Guardado · no se pudo avisar a la planilla (sin sesión)"); return; }
+    // el script responde {ok, error}; se muestra en la línea de estado para saber si la planilla se actualizó
+    for(const sala of ids){
+      try{
+        const r=await fetch(PLANILLA_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({sala,idToken})});
+        const j=await r.json().catch(()=>null);
+        setStatus(j&&j.ok?"Guardado · planilla actualizada":"Guardado · la planilla no se actualizó"+(j&&j.error?": "+j.error:""));
+        if(!(j&&j.ok)) console.warn("Planilla:",j);
+      }catch(e){ setStatus("Guardado · no se pudo confirmar la planilla ("+(e&&e.message||"sin conexión")+")"); console.warn("Planilla:",e); }
+    }
   },4000);
 }
 
