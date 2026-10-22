@@ -18,4 +18,4 @@ export const DUENO = "pisanagaston@hotmail.com";
 
 // Dirección de la aplicación web de Apps Script que copia los cambios a la planilla de Google.
 // Si queda vacía, el plano funciona igual pero no escribe en la planilla.
-export const PLANILLA_URL = "";
+export const PLANILLA_URL = "https://script.google.com/macros/s/AKfycbzCpdLW9QbqqF_Lft044GrQWLL3ArJ4GSwI_Lj9JQDEbHTVLVqJI91kRl55aV-vQfUv/exec";
