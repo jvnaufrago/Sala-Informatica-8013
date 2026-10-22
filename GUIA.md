@@ -1,4 +1,4 @@
-# Plano del Laboratorio en Firebase: guía de instalación
+# Sala Informática 8013 en Firebase: guía de instalación
 
 Tiempo estimado: 20 a 30 minutos. Todo se hace desde una computadora (Windows, Mac o Linux).
 

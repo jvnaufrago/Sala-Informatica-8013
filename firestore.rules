@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Reglas de seguridad del Plano del Laboratorio.
+// Reglas de seguridad de la Sala Informática 8013.
 // Reemplazá TU_CORREO@gmail.com por tu correo de Google (en minúsculas),
 // el mismo que pusiste en DUENO dentro de public/index.html.
 

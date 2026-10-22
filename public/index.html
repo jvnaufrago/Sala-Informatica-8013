@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Plano del Laboratorio</title>
+<title>Sala Informática 8013</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -56,6 +56,7 @@ input[type=text]:focus{border-color:var(--accent);outline:none}
 .chip{border-radius:999px;padding:6px 14px;background:var(--surface)}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
 .chip .n{font-family:var(--f-mono);font-size:12px;opacity:.7;margin-left:6px}
+.chip.mat[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .newcourse{display:flex;gap:6px}
 .newcourse input{width:150px}
 
@@ -208,7 +209,7 @@ ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0
 
 
 <div class="gate" id="gate"><div class="gatecard">
-  <h1>Plano del Laboratorio</h1>
+  <h1>Sala Informática 8013</h1>
   <p id="gateMsg">Cargando…</p>
   <button type="button" class="primary" id="loginBtn" hidden>Entrar con Google</button>
   <button type="button" id="gateLogout" hidden>Entrar con otra cuenta</button>
@@ -217,8 +218,8 @@ ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0
 <div class="wrap" id="app" hidden>
   <header>
     <div>
-      <h1>Plano del Laboratorio</h1>
-      <p class="sub">10 computadoras por lado · elegí un curso y asigná cada alumno a su máquina</p>
+      <h1>Sala Informática 8013</h1>
+      <p class="sub">10 computadoras por lado · elegí un curso y una materia, y asigná cada alumno a su máquina</p>
     </div>
     <div class="headright">
       <div class="status" id="status" aria-live="polite">Cargando…</div>
@@ -249,6 +250,8 @@ ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0
   <section style="display:flex;flex-direction:column;gap:8px">
     <div class="label">Cursos</div>
     <div class="courses" id="courses"></div>
+    <div class="label" id="matLabel" hidden>Materias</div>
+    <div class="courses" id="materias" hidden></div>
     <div class="trash" id="trash" hidden></div>
   </section>
 
@@ -262,7 +265,7 @@ ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0
         </div>
       </div>
       <div id="clearConfirm" class="confirm" hidden>
-        ¿Quitar a todos los alumnos de sus computadoras en este curso?
+        ¿Quitar a todos los alumnos de sus computadoras en esta materia?
         <button type="button" class="danger solid" id="clearYes">Vaciar</button>
         <button type="button" id="clearNo">Cancelar</button>
       </div>
@@ -343,7 +346,10 @@ const fsdb = {
 
   // ---------- estado ----------
   let pcs=defaultPcs(), estados={};
-  let cursos={};                 // id -> {id,nombre,creado,alumnos,asientos,borrado?,borradoEn?}
+  let cursos={};                 // id -> {id,nombre,creado,alumnos,materias:[{id,nombre,asientos}],borrado?,borradoEn?}
+  let curMat={};                 // id de curso -> id de la materia elegida
+  try{curMat=JSON.parse(localStorage.getItem("aula-materias"))||{}}catch(_){}
+  let renamingMat=false;
   let current=null, selPc=null, editNums=false;
   let editingStudent=null, confirmDelStudent=null, renamingCourse=false, confirmDelCourse=false;
   let showTrash=false, confirmPurge=null;
@@ -355,20 +361,29 @@ const fsdb = {
     for(const k in a){const v=Array.isArray(a[k])?a[k].filter(x=>typeof x==="string"):(typeof a[k]==="string"?[a[k]]:[]); if(v.length) out[k]=v;}
     return out;
   }
+  // Cada materia guarda su propia ubicación; los alumnos son los del curso.
+  // Los cursos anteriores (con un solo «asientos») pasan a tener la materia «General».
+  function normMaterias(c){
+    const ms=Array.isArray(c&&c.materias)?c.materias.filter(m=>m&&m.id).map(m=>({id:String(m.id),nombre:String(m.nombre||"Materia"),asientos:normSeats(m.asientos)})):[];
+    return ms.length?ms:[{id:"general",nombre:"General",asientos:normSeats(c&&c.asientos)}];
+  }
   function normCourse(id,c,i){
     return {id,nombre:String(c&&c.nombre||"Curso"),creado:+(c&&c.creado)||(Date.now()+(i||0)),
       alumnos:Array.isArray(c&&c.alumnos)?c.alumnos.filter(a=>a&&a.id).map(a=>({id:String(a.id),nombre:String(a.nombre||"")})):[],
-      asientos:normSeats(c&&c.asientos),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
+      materias:normMaterias(c),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
   }
   function normEstados(o){const out={}; if(o&&typeof o==="object") for(const k in o){const v=o[k]; if(v&&typeof v.e==="string"&&v.e!=="ok") out[k]={e:v.e,nota:String(v.nota||""),t:+v.t||0};} return out;}
   const normPcs=p=>Array.isArray(p)&&p.length===N*2?p.map(String):defaultPcs();
   const visibles=()=>Object.values(cursos).filter(c=>!c.borrado).sort((a,b)=>a.creado-b.creado);
   const papelera=()=>Object.values(cursos).filter(c=>c.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
   const course=()=>{const c=cursos[current]; return c&&!c.borrado?c:null;};
-  const seatOf=(c,aid)=>{for(const k in c.asientos) if(c.asientos[k].includes(aid)) return +k; return null;};
-  const removeFromSeats=(c,aid)=>{for(const k in c.asientos){c.asientos[k]=c.asientos[k].filter(x=>x!==aid); if(!c.asientos[k].length) delete c.asientos[k];}};
-  const atPc=(c,i)=>c?(c.asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
-  const courseBody=c=>({nombre:c.nombre,creado:c.creado,alumnos:c.alumnos,asientos:c.asientos,borrado:!!c.borrado,borradoEn:c.borradoEn||0});
+  const mat=c=>{const ms=c.materias||[]; return ms.find(m=>m.id===curMat[c.id])||ms[0]||{id:"",nombre:"",asientos:c.asientos||{}};};
+  const seatOf=(c,aid)=>{const s=mat(c).asientos; for(const k in s) if(s[k].includes(aid)) return +k; return null;};
+  const removeFromSeats=(c,aid,todas)=>(todas?c.materias:[mat(c)]).forEach(m=>{const s=m.asientos;
+    for(const k in s){s[k]=s[k].filter(x=>x!==aid); if(!s[k].length) delete s[k];}});
+  const atPc=(c,i)=>c?(mat(c).asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
+  const courseBody=c=>({nombre:c.nombre,creado:c.creado,alumnos:c.alumnos,materias:c.materias,borrado:!!c.borrado,borradoEn:c.borradoEn||0});
+  const pickMat=(cid,mid)=>{curMat[cid]=mid; try{localStorage.setItem("aula-materias",JSON.stringify(curMat))}catch(_){}};
   const fullState=()=>({pcs:pcs.slice(),cursos:visibles().map(c=>Object.assign({id:c.id},clone(courseBody(c))))});
 
   // ---------- guardado (un documento por curso) ----------
@@ -545,7 +560,7 @@ const fsdb = {
 
 
   // ---------- render ----------
-  function render(){renderCourses();renderTrash();renderPlan();renderPanel();renderHist();renderAdmin();}
+  function render(){renderCourses();renderMaterias();renderTrash();renderPlan();renderPanel();renderHist();renderAdmin();}
   function showBanner(){
     const b=$("banner");
     if(signedOut){b.innerHTML=`<b>Entrá con tu cuenta de Claude</b><span>Para ver y editar el plano compartido tenés que abrir esta página con la sesión iniciada.</span>`;b.hidden=false;}
@@ -558,6 +573,17 @@ const fsdb = {
     box.innerHTML=visibles().map(c=>`<button type="button" class="chip" data-course="${c.id}" aria-pressed="${c.id===current}">${esc(c.nombre)}<span class="n">${c.alumnos.length}</span></button>`).join("")+
       (readOnly?"":`<form class="newcourse" id="newCourse"><input type="text" id="newCourseName" placeholder="Nuevo curso, ej. 3° B" aria-label="Nombre del nuevo curso"><button class="primary" type="submit">Crear curso</button></form>`)+
       (tr?`<button type="button" class="ghost" id="trashBtn" aria-expanded="${showTrash}">Papelera (${tr})</button>`:"");
+  }
+  function renderMaterias(){
+    const box=$("materias"), c=course();
+    $("matLabel").hidden=box.hidden=!c; if(!c)return;
+    const m=mat(c);
+    $("matLabel").textContent="Materias de "+c.nombre;
+    const ubic=x=>Object.values(x.asientos).reduce((n,v)=>n+v.length,0);
+    box.innerHTML=c.materias.map(x=>`<button type="button" class="chip mat" data-mat="${x.id}" aria-pressed="${x.id===m.id}">${esc(x.nombre)}<span class="n">${ubic(x)}</span></button>`).join("")+
+      (readOnly?"":renamingMat?`<form class="newcourse" id="renameMat"><input type="text" id="matNameIn" value="${esc(m.nombre)}" aria-label="Nombre de la materia"><button class="primary" type="submit">Guardar</button><button type="button" class="ghost" id="renameMatNo">Cancelar</button></form>`:
+        `<button type="button" class="ghost" id="renameMatBtn">Renombrar materia</button>${c.materias.length>1?`<button type="button" class="ghost danger" id="delMatBtn">Borrar materia</button>`:""}
+        <form class="newcourse" id="newMat"><input type="text" id="newMatName" placeholder="Nueva materia, ej. Robótica" aria-label="Nombre de la nueva materia"><button class="primary" type="submit">Crear materia</button></form>`);
   }
   function renderTrash(){
     const t=$("trash"), list=papelera();
@@ -611,7 +637,7 @@ const fsdb = {
     $("editNums").hidden=readOnly;
     $("editNums").textContent=editNums?"Listo":"Editar números";
     $("editNums").classList.toggle("primary",editNums);
-    $("planTitle").textContent=c?"Plano · "+c.nombre:"Plano";
+    $("planTitle").textContent=c?"Plano · "+c.nombre+" · "+mat(c).nombre:"Plano";
     $("clearSeats").hidden=readOnly||!c||editNums;
     $("hint").textContent=readOnly?"":editNums?"Escribí el número o etiqueta que tiene pegada cada computadora. Se usa en todos los cursos.":
       c?"Tocá una computadora para sumarle alumnos (pueden ser varios por PC) o cambiar su estado. También podés arrastrar un nombre de la lista sobre ella.":"Tocá una computadora para cambiar su estado, o creá un curso para ubicar alumnos.";
@@ -652,6 +678,7 @@ const fsdb = {
     p.innerHTML=head+(readOnly?"":`
       <form class="addrow" id="addStudent"><input type="text" id="newStudent" placeholder="Nombre y apellido" aria-label="Nuevo alumno"><button class="primary" type="submit">Añadir</button></form>
       <p class="note" style="margin:-6px 0 0">Podés pegar varios nombres, uno por línea o separados por coma.</p>`)+`
+      <p class="note" style="margin:0">Ubicación en <b>${esc(mat(c).nombre)}</b>. Los alumnos son los mismos en todas las materias del curso.</p>
       <div class="counts"><span><b>${c.alumnos.length}</b> alumnos</span><span><b>${sentados}</b> ubicados</span><span><b>${c.alumnos.length-sentados}</b> sin PC</span></div>
       <ul class="students">${list.length?list.map(a=>studentHTML(c,a)).join(""):`<li class="empty-state"><span>Sin alumnos todavía.${readOnly?"":" Añadí el primero arriba."}</span></li>`}</ul>`;
   }
@@ -686,13 +713,14 @@ const fsdb = {
   }
 
   // ---------- acciones ----------
-  function assign(pc,aid){ if(!aid)return; changeCourse(current,c=>{removeFromSeats(c,aid);(c.asientos[pc]=c.asientos[pc]||[]).push(aid);}); }
+  function assign(pc,aid){ if(!aid)return; changeCourse(current,c=>{removeFromSeats(c,aid);const s=mat(c).asientos;(s[pc]=s[pc]||[]).push(aid);}); }
 
   document.addEventListener("click",e=>{
     const t=e.target.closest("button"); if(!t)return;
     if(t.id==="undoBtn"){const f=undoFn; undoFn=null; $("toast").hidden=true; if(f){autoSnap();f();} return}
-    if(t.dataset.course){current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=false;
+    if(t.dataset.course){current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=renamingMat=false;
       try{localStorage.setItem("aula-curso",current)}catch(_){} render();return;}
+    if(t.dataset.mat){pickMat(current,t.dataset.mat);selPc=null;renamingMat=false;$("clearConfirm").hidden=true;render();return}
     if(t.id==="histBtn"){showHist=!showHist;confirmRestore=confirmDelVer=null;renderHist();return}
     if(t.dataset.restore){confirmRestore=t.dataset.restore;confirmDelVer=null;renderHist();return}
     if(t.dataset.delver){confirmDelVer=t.dataset.delver;confirmRestore=null;renderHist();return}
@@ -716,8 +744,14 @@ const fsdb = {
     if(t.id==="clearSeats"){$("clearConfirm").hidden=false;return}
     if(t.id==="clearNo"){$("clearConfirm").hidden=true;return}
     if(t.id==="clearYes"){const c=course(); $("clearConfirm").hidden=true; if(!c)return;
-      snapshotVersion(`Antes de vaciar asientos de ${c.nombre}`,"auto");
-      changeCourse(c.id,x=>{x.asientos={};},`Asientos de ${c.nombre} vaciados`); return}
+      const mn=mat(c).nombre;
+      snapshotVersion(`Antes de vaciar asientos de ${c.nombre} · ${mn}`,"auto");
+      changeCourse(c.id,x=>{mat(x).asientos={};},`Asientos de ${c.nombre} · ${mn} vaciados`); return}
+    if(t.id==="renameMatBtn"){renamingMat=true;renderMaterias();const i=$("matNameIn");i.focus();i.select();return}
+    if(t.id==="renameMatNo"){renamingMat=false;renderMaterias();return}
+    if(t.id==="delMatBtn"){const c=course(); if(!c||c.materias.length<2)return; const m=mat(c); selPc=null;
+      snapshotVersion(`Antes de borrar la materia ${m.nombre} de ${c.nombre}`,"auto");
+      changeCourse(c.id,x=>{x.materias=x.materias.filter(y=>y.id!==m.id);},`Materia «${m.nombre}» borrada`); return}
     if(t.id==="renameBtn"){renamingCourse=true;renderPanel();const i=$("courseNameIn");i.focus();i.select();return}
     if(t.id==="delCourseBtn"){confirmDelCourse=true;renderPanel();return}
     if(t.id==="delCourseNo"){confirmDelCourse=false;renderPanel();return}
@@ -729,7 +763,7 @@ const fsdb = {
     if(t.dataset.del){confirmDelStudent=t.dataset.del;editingStudent=null;renderPanel();return}
     if(t.dataset.delno){confirmDelStudent=null;renderPanel();return}
     if(t.dataset.delyes){const id=t.dataset.delyes; const a=course().alumnos.find(x=>x.id===id); confirmDelStudent=null;
-      changeCourse(current,c=>{c.alumnos=c.alumnos.filter(x=>x.id!==id);removeFromSeats(c,id);},`${a?a.nombre:"Alumno"} borrado`); return}
+      changeCourse(current,c=>{c.alumnos=c.alumnos.filter(x=>x.id!==id);removeFromSeats(c,id,true);},`${a?a.nombre:"Alumno"} borrado`); return}
     if(t.dataset.unseat){const id=t.dataset.unseat; changeCourse(current,c=>removeFromSeats(c,id)); return}
   });
 
@@ -737,10 +771,13 @@ const fsdb = {
     e.preventDefault(); if(readOnly)return; const f=e.target;
     if(f.id==="saveVersion"){const n=$("versionName").value.trim()||"Versión guardada"; snapshotVersion(n,"manual"); $("versionName").value=""; setStatus("Versión guardada"); return;}
     if(f.id==="newCourse"){const v=$("newCourseName").value.trim(); if(!v)return;
-      autoSnap(); const id=uid(); cursos[id]={id,nombre:v,creado:Date.now(),alumnos:[],asientos:{},borrado:false,borradoEn:0};
+      autoSnap(); const id=uid(); cursos[id]={id,nombre:v,creado:Date.now(),alumnos:[],materias:[{id:uid(),nombre:"General",asientos:{}}],borrado:false,borradoEn:0};
       markDirty("c:"+id); current=id; selPc=null; render(); $("newStudent")&&$("newStudent").focus(); return;}
     if(f.id==="addStudent"){const names=$("newStudent").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean); if(!names.length)return;
       changeCourse(current,c=>names.forEach(n=>c.alumnos.push({id:uid(),nombre:n}))); $("newStudent").focus(); return;}
+    if(f.id==="newMat"){const v=$("newMatName").value.trim(); if(!v||!course())return; const mid=uid();
+      changeCourse(current,c=>c.materias.push({id:mid,nombre:v,asientos:{}})); pickMat(current,mid); selPc=null; render(); return;}
+    if(f.id==="renameMat"){const v=$("matNameIn").value.trim(); renamingMat=false; if(v) changeCourse(current,c=>{mat(c).nombre=v}); else render(); return;}
     if(f.id==="renameCourse"){const v=$("courseNameIn").value.trim(); renamingCourse=false; if(v) changeCourse(current,c=>{c.nombre=v}); else render(); return;}
     if(f.dataset.editform){const id=f.dataset.editform; const v=$("edit-"+id).value.trim(); editingStudent=null;
       if(v) changeCourse(current,c=>{const a=c.alumnos.find(x=>x.id===id); if(a)a.nombre=v;}); else render(); return;}
@@ -757,7 +794,7 @@ const fsdb = {
     autoSnap(); pcs[+i]=e.target.value.trim()||String(+i+1); markDirty("config");
   });
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"){selPc=null;editingStudent=null;confirmDelStudent=null;renamingCourse=false;confirmDelCourse=false;confirmPurge=null;render();}
+    if(e.key==="Escape"){selPc=null;editingStudent=null;confirmDelStudent=null;renamingCourse=false;confirmDelCourse=false;renamingMat=false;confirmPurge=null;render();}
   });
   document.addEventListener("paste",e=>{
     if(e.target.id!=="newStudent")return;
