@@ -726,7 +726,12 @@ function startData(){
     roleUpdate(); showBanner();
     if(pcs.length!==total()) pcs=normPcs(pcs);
     remoteRender();
-  },e=>{ if(canAdmin) lost(e); else showGate("noaccess",currentEmail); });
+  },e=>{
+    // sin esto la pantalla queda en «Cargando…» cuando Firestore rechaza la lectura
+    if(e&&e.code==="permission-denied"&&!canAdmin) showGate("noaccess",currentEmail);
+    else if(e&&e.code==="permission-denied") showGate("error","Firestore no deja leer las salas. Seguramente faltan publicar las reglas nuevas: ejecutá «firebase deploy --only firestore:rules».");
+    else showGate("error","No se pudo conectar con los datos ("+(e&&(e.code||e.message))+"). Recargá la página.");
+  });
 }
 
 render();
