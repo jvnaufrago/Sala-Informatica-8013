@@ -2,16 +2,16 @@
 import { PLANILLA_URL } from "./config.js";
 import { configOk, fsdb, alCambiarUsuario, entrar, salir, pase, puedeEditar } from "./firebase.js";
 
-const AUTO_GAP=20*60*1000, MAX_VERS=80, MAX_COL=4, MAX_PC=40;
+const AUTO_GAP=20*60*1000, MAX_VERS=80, MAX_FILAS=40, MAX_COLS=12, MAX_PC=80;
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o));
 const DEF_LADOS=()=>[{nombre:"Lado izquierdo",n:10},{nombre:"Lado derecho",n:10}];
-const clampN=v=>Math.max(1,Math.min(MAX_PC,Math.round(+v)||1));
+const clampN=(v,max)=>Math.max(1,Math.min(max,Math.round(+v)||1));
 
 // ---------- estado ----------
-let salas={}, salaId=null;     // id -> {id,nombre,ubicacion,orden,lados:[{nombre,n}],docente,acceso,editores,borrado?,borradoEn?}
+let salas={}, salaId=null;     // id -> {id,nombre,ubicacion,orden,mapa:{filas,cols,pcs,pizarron},docente,acceso,editores,borrado?,borradoEn?}
 let pcs=[], estados={};
 let cursos={};                 // id -> {id,nombre,creado,alumnos,materias:[{id,nombre,asientos}],borrado?,borradoEn?}
 let curMat={};                 // id de curso -> id de la materia elegida
@@ -39,25 +39,44 @@ function normCourse(id,c,i){
     alumnos:Array.isArray(c&&c.alumnos)?c.alumnos.filter(a=>a&&a.id).map(a=>({id:String(a.id),nombre:String(a.nombre||"")})):[],
     materias:normMaterias(c),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
 }
+// Distribución: una grilla de filas × columnas. pcs[i] es el casillero {f,c} de la computadora i,
+// o null si se sacó: así las demás no cambian de número ni pierden sus alumnos.
+function normMapa(s){
+  const m=s&&s.mapa;
+  if(m&&Array.isArray(m.pcs)){
+    const filas=clampN(m.filas,MAX_FILAS), cols=clampN(m.cols,MAX_COLS), usados=new Set();
+    const pcs=m.pcs.slice(0,MAX_PC).map(p=>{
+      const f=Math.round(+(p&&p.f)), c=Math.round(+(p&&p.c)), k=f+","+c;
+      if(!p||!(f>=0&&f<filas&&c>=0&&c<cols)||usados.has(k)) return null;
+      usados.add(k); return {f,c};
+    });
+    return {filas,cols,pcs,pizarron:m.pizarron==="abajo"?"abajo":"arriba"};
+  }
+  // salas anteriores: columnas («lados») con un pasillo entre cada una
+  const lados=(Array.isArray(s&&s.lados)&&s.lados.length?s.lados.slice(0,6):DEF_LADOS()).map(l=>clampN(l&&l.n,MAX_FILAS));
+  const pcs=[]; lados.forEach((n,j)=>{for(let k=0;k<n;k++) pcs.push({f:k,c:j*2});});
+  return {filas:Math.max(...lados),cols:lados.length*2-1,pcs,pizarron:"arriba"};
+}
 function normSala(id,s){
-  const lados=Array.isArray(s&&s.lados)&&s.lados.length?s.lados.slice(0,MAX_COL).map((l,j)=>({nombre:String(l&&l.nombre||`Columna ${j+1}`),n:clampN(l&&l.n)})):DEF_LADOS();
   const list=a=>Array.isArray(a)?a.map(x=>String(x).toLowerCase()):[];
-  return {id,nombre:String(s&&s.nombre||"Sala"),ubicacion:String(s&&s.ubicacion||""),orden:+(s&&s.orden)||0,lados,docente:!(s&&s.docente===false),
+  return {id,nombre:String(s&&s.nombre||"Sala"),ubicacion:String(s&&s.ubicacion||""),orden:+(s&&s.orden)||0,mapa:normMapa(s),docente:!(s&&s.docente===false),
     acceso:list(s&&s.acceso),editores:list(s&&s.editores),borrado:!!(s&&s.borrado),borradoEn:+(s&&s.borradoEn)||0};
 }
-const salaBody=s=>({nombre:s.nombre,ubicacion:s.ubicacion,orden:s.orden,lados:s.lados,docente:s.docente,acceso:s.acceso,editores:s.editores,borrado:!!s.borrado,borradoEn:s.borradoEn||0});
+const salaBody=s=>({nombre:s.nombre,ubicacion:s.ubicacion,orden:s.orden,mapa:s.mapa,docente:s.docente,acceso:s.acceso,editores:s.editores,borrado:!!s.borrado,borradoEn:s.borradoEn||0});
 function normEstados(o){const out={}; if(o&&typeof o==="object") for(const k in o){const v=o[k]; if(v&&typeof v.e==="string"&&v.e!=="ok") out[k]={e:v.e,nota:String(v.nota||""),t:+v.t||0};} return out;}
 const S=()=>{const s=salas[salaId]; return s&&!s.borrado?s:null;};
 const salasVis=()=>Object.values(salas).filter(s=>!s.borrado).sort((a,b)=>a.orden-b.orden||a.nombre.localeCompare(b.nombre,"es"));
 const salasBorradas=()=>Object.values(salas).filter(s=>s.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
-const total=()=>S()?S().lados.reduce((n,l)=>n+l.n,0):0;
+const total=()=>S()?S().mapa.pcs.length:0;          // casilleros de número, incluidos los sacados
+const existe=i=>!!(S()&&S().mapa.pcs[i]);
+const cantPcs=()=>S()?S().mapa.pcs.filter(Boolean).length:0;
 const normPcs=p=>Array.from({length:total()},(_,i)=>Array.isArray(p)&&p[i]!=null&&String(p[i]).trim()?String(p[i]):String(i+1));
 const visibles=()=>Object.values(cursos).filter(c=>!c.borrado).sort((a,b)=>a.creado-b.creado);
 const papelera=()=>Object.values(cursos).filter(c=>c.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
 const course=()=>{const c=cursos[current]; return c&&!c.borrado?c:null;};
 const mat=c=>{const ms=c.materias||[]; return ms.find(m=>m.id===curMat[c.id])||ms[0]||{id:"",nombre:"",asientos:c.asientos||{}};};
 // las computadoras que ya no existen en la distribución actual no cuentan como asiento
-const seatOf=(c,aid)=>{const s=mat(c).asientos; for(const k in s) if(+k<total()&&s[k].includes(aid)) return +k; return null;};
+const seatOf=(c,aid)=>{const s=mat(c).asientos; for(const k in s) if(existe(+k)&&s[k].includes(aid)) return +k; return null;};
 const removeFromSeats=(c,aid,todas)=>(todas?c.materias:[mat(c)]).forEach(m=>{const s=m.asientos;
   for(const k in s){s[k]=s[k].filter(x=>x!==aid); if(!s[k].length) delete s[k];}});
 const atPc=(c,i)=>c?(mat(c).asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
@@ -168,7 +187,7 @@ let showAdmin=false, importData=null, adminMsg="", layoutDraft=null, confirmDelS
 function exportJSON(){
   const s=S(); if(!s)return;
   const data={formato:"plano-laboratorio",version:2,exportado:new Date().toISOString(),
-    sala:{nombre:s.nombre,ubicacion:s.ubicacion,lados:s.lados,docente:s.docente},pcs,estados,
+    sala:{nombre:s.nombre,ubicacion:s.ubicacion,mapa:s.mapa,docente:s.docente},pcs,estados,
     cursos:Object.values(cursos).sort((a,b)=>a.creado-b.creado).map(c=>Object.assign({id:c.id},clone(courseBody(c))))};
   const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
   const a=document.createElement("a"); const d=new Date();
@@ -209,10 +228,32 @@ function setAcceso(email,rol){
 }
 function draft(){
   const s=S(); if(!s)return null;
-  if(!layoutDraft||layoutDraft.id!==s.id) layoutDraft={id:s.id,lados:clone(s.lados),docente:s.docente};
+  // base: cuántos números ya existían; los agregados en este borrador se pueden descartar sin dejar huecos
+  if(!layoutDraft||layoutDraft.id!==s.id) layoutDraft=Object.assign({id:s.id,docente:s.docente,base:s.mapa.pcs.length},clone(s.mapa));
   return layoutDraft;
 }
-const draftTotal=()=>layoutDraft?layoutDraft.lados.reduce((n,l)=>n+clampN(l.n),0):0;
+const draftTotal=()=>layoutDraft?layoutDraft.pcs.filter(Boolean).length:0;
+function toggleCell(f,c){
+  const d=draft(), i=d.pcs.findIndex(p=>p&&p.f===f&&p.c===c);
+  if(i>=0){ if(i>=d.base) d.pcs.splice(i,1); else d.pcs[i]=null; return; }
+  const j=d.pcs.indexOf(null);           // primero se reusan los números libres
+  if(j>=0) d.pcs[j]={f,c}; else if(d.pcs.length<MAX_PC) d.pcs.push({f,c});
+}
+function resizeDraft(filas,cols){
+  const d=draft(); d.filas=clampN(filas,MAX_FILAS); d.cols=clampN(cols,MAX_COLS);
+  d.pcs=d.pcs.map(p=>p&&p.f<d.filas&&p.c<d.cols?p:null).filter((p,i)=>i<d.base||p);
+}
+function gridEditHTML(d){
+  const at={}; d.pcs.forEach((p,i)=>{if(p) at[p.f+","+p.c]=i;});
+  const nombre=i=>i<pcs.length&&existe(i)?pcs[i]:String(i+1);
+  let cells="";
+  for(let f=0;f<d.filas;f++) for(let c=0;c<d.cols;c++){
+    const i=at[f+","+c];
+    cells+=`<button type="button" class="gcell ${i!==undefined?"on":""}" data-cell="${f},${c}" aria-label="Fila ${f+1}, columna ${c+1}${i!==undefined?`: PC ${esc(nombre(i))}`:", vacío"}">${i!==undefined?esc(nombre(i)):""}</button>`;
+  }
+  const board=`<div class="gboard">Pizarrón</div>`;
+  return (d.pizarron==="arriba"?board:"")+`<div class="gridedit" style="grid-template-columns:repeat(${d.cols},minmax(0,1fr))">${cells}</div>`+(d.pizarron==="abajo"?board:"");
+}
 function renderAdmin(){
   const bar=$("adminBar");
   bar.hidden=!started; if(!started)return;
@@ -243,19 +284,20 @@ function renderAdmin(){
         <label>Ubicación<input type="text" id="salaUbic" value="${esc(s.ubicacion)}" placeholder="ej. Planta alta, al lado de biblioteca"></label>
         <button type="submit">Guardar nombre y ubicación</button>
       </form>
-      <div class="label">Columnas de computadoras (de izquierda a derecha, mirando al pizarrón)</div>
-      <ul class="users">${d.lados.map((l,j)=>`<li>
-          <input type="text" data-lname="${j}" value="${esc(l.nombre)}" aria-label="Nombre de la columna ${j+1}" style="flex:1 1 140px">
-          <input type="number" data-ln="${j}" value="${l.n}" min="1" max="${MAX_PC}" aria-label="Computadoras en la columna ${j+1}" style="width:72px">
-          <span class="note">PCs</span>
-          ${d.lados.length>1?`<button type="button" class="ghost danger" data-lrm="${j}" aria-label="Quitar columna">✕</button>`:""}
-        </li>`).join("")}</ul>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        ${d.lados.length<MAX_COL?`<button type="button" id="layoutAdd">+ Agregar columna</button>`:""}
-        <label class="check"><input type="checkbox" id="layoutDoc" ${d.docente?"checked":""}> Computadora docente</label>
-        <span class="note" id="layoutTotal">${draftTotal()} computadoras en total</span>
+      <div class="label">Distribución de las computadoras</div>
+      <p class="note">Tocá un casillero para poner o sacar una computadora, tal como están en la sala. Las columnas vacías se ven como pasillo. Cada PC nueva toma el primer número libre; después lo podés cambiar con «Editar números».</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
+        <label class="check">Filas <input type="number" id="layoutFilas" value="${d.filas}" min="1" max="${MAX_FILAS}" style="width:64px"></label>
+        <label class="check">Columnas <input type="number" id="layoutCols" value="${d.cols}" min="1" max="${MAX_COLS}" style="width:64px"></label>
+        <label class="check">Pizarrón <select id="layoutBoard"><option value="arriba" ${d.pizarron==="arriba"?"selected":""}>Arriba</option><option value="abajo" ${d.pizarron==="abajo"?"selected":""}>Abajo</option></select></label>
       </div>
-      <p class="note">Si quitás computadoras, los alumnos ubicados en ellas quedan «sin PC». Antes de cambiar se guarda una versión en el historial.</p>
+      ${gridEditHTML(d)}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <label class="check"><input type="checkbox" id="layoutDoc" ${d.docente?"checked":""}> Computadora docente</label>
+        <span class="note" id="layoutTotal">${draftTotal()} computadoras${d.docente?" + la docente":""}</span>
+        <button type="button" class="ghost" id="layoutClear">Sacar todas</button>
+      </div>
+      <p class="note">Si sacás una computadora, los alumnos ubicados en ella quedan «sin PC» y se borra su estado. Antes de guardar se hace una copia en el historial.</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="primary" id="layoutSave">Guardar distribución</button><button type="button" class="ghost" id="layoutReset">Descartar cambios</button></div>
       <div style="border-top:1px dashed var(--line);padding-top:10px">
         ${confirmDelSala?`<div class="confirm">¿Borrar ${esc(s.nombre)}? Sus cursos quedan guardados y la podés recuperar desde «Salas borradas».
@@ -301,13 +343,21 @@ document.addEventListener("click",e=>{
   if(t.dataset.salaup){moveSala(t.dataset.salaup,-1);return}
   if(t.dataset.saladown){moveSala(t.dataset.saladown,1);return}
   if(t.dataset.salarecover){const s=salas[t.dataset.salarecover]; if(!s)return; s.borrado=false; s.borradoEn=0; s.orden=salasVis().length; saveSala(s); openSala(s.id); return}
-  if(t.dataset.lrm){draft().lados.splice(+t.dataset.lrm,1); renderAdmin(); return}
-  if(t.id==="layoutAdd"){const d=draft(); d.lados.push({nombre:`Columna ${d.lados.length+1}`,n:10}); renderAdmin(); return}
+  if(t.dataset.cell){const [f,c]=t.dataset.cell.split(",").map(Number); toggleCell(f,c); renderAdmin(); const b=document.querySelector(`[data-cell="${f},${c}"]`); b&&b.focus(); return}
+  if(t.id==="layoutClear"){const d=draft(); d.pcs=d.pcs.slice(0,d.base).map(()=>null); renderAdmin(); return}
   if(t.id==="layoutReset"){layoutDraft=null; renderAdmin(); return}
   if(t.id==="layoutSave"){const s=S(), d=draft(); if(!s||!d)return;
     snapshotVersion(`Antes de cambiar la distribución de ${s.nombre}`,"auto");
-    s.lados=d.lados.map((l,j)=>({nombre:String(l.nombre).trim()||`Columna ${j+1}`,n:clampN(l.n)})); s.docente=d.docente;
-    saveSala(s); pcs=normPcs(pcs); markDirty("config"); layoutDraft=null; selPc=null; adminMsg=""; render(); setStatus("Distribución guardada"); return}
+    // los números que se sacaron o pasaron a otro casillero quedan libres: sin alumnos, sin estado y con su número inicial
+    const viejo=s.mapa.pcs;
+    const cambiados=d.pcs.map((p,i)=>i).filter(i=>{const a=viejo[i], b=d.pcs[i]; return !a!==!b||(a&&b&&(a.f!==b.f||a.c!==b.c));});
+    s.mapa={filas:d.filas,cols:d.cols,pcs:d.pcs,pizarron:d.pizarron}; s.docente=d.docente;
+    saveSala(s); pcs=normPcs(pcs);
+    cambiados.forEach(i=>{delete estados[i]; pcs[i]=String(i+1);});
+    Object.values(cursos).forEach(c=>{let tocado=false;
+      c.materias.forEach(m=>cambiados.forEach(i=>{if(m.asientos[i]){delete m.asientos[i]; tocado=true;}}));
+      if(tocado) markDirty("c:"+c.id);});
+    markDirty("config"); layoutDraft=null; selPc=null; adminMsg=""; render(); setStatus("Distribución guardada"); return}
   if(t.id==="delSalaBtn"){confirmDelSala=true;renderAdmin();return}
   if(t.id==="delSalaNo"){confirmDelSala=false;renderAdmin();return}
   if(t.id==="delSalaYes"){const s=S(); confirmDelSala=false; if(!s)return;
@@ -336,14 +386,10 @@ document.addEventListener("submit",e=>{
 document.addEventListener("change",e=>{
   if(!canAdmin)return;
   if(e.target.id==="importFile"&&e.target.files[0]) readImport(e.target.files[0]);
-  if(e.target.id==="layoutDoc"){draft().docente=e.target.checked; return}
+  if(e.target.id==="layoutDoc"){draft().docente=e.target.checked; renderAdmin(); return}
+  if(e.target.id==="layoutBoard"){draft().pizarron=e.target.value; renderAdmin(); return}
+  if(e.target.id==="layoutFilas"||e.target.id==="layoutCols"){resizeDraft($("layoutFilas").value,$("layoutCols").value); renderAdmin(); return}
   if(e.target.dataset&&e.target.dataset.rol) setAcceso(e.target.dataset.rol,e.target.value);
-});
-document.addEventListener("input",e=>{
-  const ds=e.target.dataset||{}; if(!canAdmin||(ds.lname===undefined&&ds.ln===undefined))return;
-  const d=draft(); if(!d)return;
-  if(ds.lname!==undefined) d.lados[+ds.lname].nombre=e.target.value;
-  else{d.lados[+ds.ln].n=e.target.value; $("layoutTotal").textContent=`${draftTotal()} computadoras en total`;}
 });
 
 
@@ -358,7 +404,7 @@ function renderHead(){
   const s=S();
   $("salaTitle").textContent=s?s.nombre:"Sala Informática 8013";
   document.title=s?s.nombre:"Sala Informática 8013";
-  $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${total()} computadoras · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
+  $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${cantPcs()} computadoras${s.docente?" + la docente":""} · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
 }
 function renderSalas(){
   const v=salasVis();
@@ -379,7 +425,7 @@ function renderMaterias(){
   $("matLabel").hidden=box.hidden=!c; if(!c)return;
   const m=mat(c);
   $("matLabel").textContent="Materias de "+c.nombre;
-  const ubic=x=>Object.keys(x.asientos).filter(k=>+k<total()).reduce((n,k)=>n+x.asientos[k].length,0);
+  const ubic=x=>Object.keys(x.asientos).filter(k=>existe(+k)).reduce((n,k)=>n+x.asientos[k].length,0);
   box.innerHTML=c.materias.map(x=>`<button type="button" class="chip mat" data-mat="${x.id}" aria-pressed="${x.id===m.id}">${esc(x.nombre)}<span class="n">${ubic(x)}</span></button>`).join("")+
     (readOnly?"":renamingMat?`<form class="newcourse" id="renameMat"><input type="text" id="matNameIn" value="${esc(m.nombre)}" aria-label="Nombre de la materia"><button class="primary" type="submit">Guardar</button><button type="button" class="ghost" id="renameMatNo">Cancelar</button></form>`:
       `<button type="button" class="ghost" id="renameMatBtn">Renombrar materia</button>${c.materias.length>1?`<button type="button" class="ghost danger" id="delMatBtn">Borrar materia</button>`:""}
@@ -401,21 +447,21 @@ const ESTADOS={ok:"Funciona",falla:"Con fallas",rota:"No funciona",reparacion:"E
 const est=k=>(estados[k]&&ESTADOS[estados[k].e])?estados[k]:{e:"ok",nota:""};
 const pcName=k=>k==="doc"?"Docente":pcs[k];
 function badge(k){const x=est(k); return x.e==="ok"?"":`<span class="stbadge st-${x.e}" title="${esc(ESTADOS[x.e]+(x.nota?": "+x.nota:""))}">${ESTADOS[x.e]}</span>`;}
-function pcHTML(i){
+function pcHTML(i,pos,der){
   const c=course(); const als=atPc(c,i); const x=est(i);
   const who=als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
   const cnt=als.length>1?`<span class="cnt">${als.length}</span>`:"";
-  const cls=`pc ${als.length?"taken":""} st-${x.e}`;
+  const cls=`pc ${als.length?"taken":""} ${der?"der":""} st-${x.e}`, st=`style="${pos}"`;
   const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}</span>${cnt}`;
-  if(editNums&&!readOnly) return `<div class="${cls}"><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
-  if(readOnly) return `<div class="${cls}">${body}</div>`;
-  return `<button type="button" class="${cls} ${selPc===i?"sel":""}" data-pc="${i}" aria-label="Computadora ${esc(pcs[i])}, ${ESTADOS[x.e]}, ${als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
+  if(editNums&&!readOnly) return `<div class="${cls}" ${st}><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
+  if(readOnly) return `<div class="${cls}" ${st}>${body}</div>`;
+  return `<button type="button" class="${cls} ${selPc===i?"sel":""}" ${st} data-pc="${i}" aria-label="Computadora ${esc(pcs[i])}, ${ESTADOS[x.e]}, ${als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
 }
 function teacherHTML(){
   const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}</span>`;
   return readOnly?`<div class="teacher st-${x.e}">${inner}</div>`:`<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
 }
-const pcKeys=()=>Array.from({length:total()},(_,i)=>i).concat(S()&&S().docente?["doc"]:[]);
+const pcKeys=()=>Array.from({length:total()},(_,i)=>i).filter(existe).concat(S()&&S().docente?["doc"]:[]);
 function renderStatus(){
   const keys=pcKeys();
   const cnt={ok:0,falla:0,rota:0,reparacion:0}; keys.forEach(k=>cnt[est(k).e]++);
@@ -432,14 +478,16 @@ function estadoHTML(k){
 function renderPlan(){
   const s=S();
   $("planSec").hidden=!s; if(!s)return;
-  // columnas de computadoras con un pasillo entre cada una; la última se alinea a la derecha
-  const room=$("room"); let start=0;
-  room.style.setProperty("--cols",s.lados.map(()=>"minmax(0,1fr)").join(" var(--aisle) "));
-  room.innerHTML=s.lados.map((l,j)=>{
-    const right=s.lados.length>1&&j===s.lados.length-1?"right":"";
-    const html=`<div class="side ${right}"><div class="label" style="text-align:center">${esc(l.nombre)}</div><div class="side ${right}">${Array.from({length:l.n},(_,k)=>pcHTML(start+k)).join("")}</div></div>`;
-    start+=l.n; return html;
-  }).join(`<div class="aisle"><span>Pasillo</span></div>`);
+  // grilla de la sala: las columnas sin computadoras son pasillo; las de la mitad derecha se alinean a la derecha
+  const mp=s.mapa, room=$("room"), usadas=new Set(mp.pcs.filter(Boolean).map(p=>p.c));
+  const primera=Math.min(...usadas), ultima=Math.max(...usadas);
+  room.style.setProperty("--cols",Array.from({length:mp.cols},(_,c)=>usadas.has(c)?"minmax(var(--pcw),1fr)":"var(--aisle)").join(" "));
+  room.style.setProperty("--filas",`repeat(${mp.filas},auto)`);
+  room.innerHTML=Array.from({length:mp.cols},(_,c)=>!usadas.has(c)&&c>primera&&c<ultima?`<div class="aisle" style="grid-column:${c+1};grid-row:1 / span ${mp.filas}"><span>Pasillo</span></div>`:"").join("")+
+    mp.pcs.map((p,i)=>p?pcHTML(i,`grid-row:${p.f+1};grid-column:${p.c+1}`,mp.cols>1&&p.c>(mp.cols-1)/2):"").join("");
+  // el pizarrón puede estar arriba o abajo del plano; la computadora docente va de su lado
+  const abajo=mp.pizarron==="abajo";
+  $("board").style.order=abajo?3:1; $("roomWrap").style.order=2; $("teacherRow").style.order=abajo?4:3; $("backLabel").style.order=abajo?0:4;
   $("teacherRow").hidden=!s.docente;
   $("teacherRow").innerHTML=s.docente?teacherHTML():"";
   renderStatus();

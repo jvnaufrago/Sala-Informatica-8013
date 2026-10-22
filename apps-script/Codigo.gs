@@ -87,11 +87,12 @@ function sincronizarSala(salaId, token) {
   const cursos = leerColeccion("salas/" + salaId + "/cursos", token);
 
   const nombre = sala.nombre || salaId;
-  const lados = (sala.lados && sala.lados.length) ? sala.lados : LADOS_INICIALES;
+  const mapa = mapaDe(sala);
   const docente = sala.docente !== false;
-  const ubic = [];
-  lados.forEach(l => { for (let k = 0; k < (+l.n || 0); k++) ubic.push(l.nombre + ", fila " + (k + 1)); });
-  const total = ubic.length;
+  // slots[i] es el casillero de la PC i, o null si se sacó; la fila se cuenta desde el pizarrón
+  const slots = mapa.pcs;
+  const ubic = slots.map(p => p ? "Fila " + (mapa.pizarron === "abajo" ? mapa.filas - p.f : p.f + 1) + ", columna " + (p.c + 1) : "");
+  const total = slots.length;
   const pcs = ubic.map((_, i) => cfg.pcs && cfg.pcs[i] != null && String(cfg.pcs[i]).trim() ? String(cfg.pcs[i]) : String(i + 1));
   const estados = cfg.estados || {};
   const est = k => { const x = estados[k]; return x && ESTADOS[x.e] ? x : {e: "ok", nota: "", t: 0}; };
@@ -103,7 +104,7 @@ function sincronizarSala(salaId, token) {
   activos.forEach(c => materiasDe(c).forEach(m => {
     const asientos = m.asientos || {}, pcDe = {};
     Object.keys(asientos).forEach(k => {
-      if (+k >= total) return;
+      if (!slots[+k]) return;
       const ids = asientos[k] || [];
       ids.forEach(id => { pcDe[id] = +k; });
       const ns = ids.map(id => ((c.alumnos || []).find(a => a.id === id) || {}).nombre).filter(Boolean);
@@ -120,6 +121,7 @@ function sincronizarSala(salaId, token) {
   const compus = [];
   if (!sala.borrado) {
     for (let i = 0; i < total; i++) {
+      if (!slots[i]) continue;
       const x = est(i);
       compus.push([nombre, pcs[i], ubic[i], ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", (porPc[i] || []).join("\n")]);
     }
@@ -129,9 +131,10 @@ function sincronizarSala(salaId, token) {
     }
   }
 
-  const distribucion = lados.map(l => l.nombre + ": " + l.n).join(" · ") + (docente ? " · PC docente" : "");
+  const cantidad = slots.filter(Boolean).length;
+  const distribucion = cantidad + " PCs en " + mapa.filas + " filas × " + mapa.cols + " columnas · pizarrón " + mapa.pizarron + (docente ? " · PC docente" : "");
   const editores = sala.editores || [], acceso = sala.acceso || [];
-  const salaFila = [[nombre + (sala.borrado ? " (borrada)" : ""), sala.ubicacion || "", distribucion, total + (docente ? 1 : 0),
+  const salaFila = [[nombre + (sala.borrado ? " (borrada)" : ""), sala.ubicacion || "", distribucion, cantidad + (docente ? 1 : 0),
     editores.join(", "), acceso.filter(x => editores.indexOf(x) < 0).join(", "), fecha(Date.now())]];
 
   const libro = SpreadsheetApp.openById(PLANILLA_ID);
@@ -143,12 +146,12 @@ function sincronizarSala(salaId, token) {
   const cambios = [{clave: salaId + "/sala", cuando: sala.editadoEn, quien: sala.editadoPor,
     que: sala.borrado ? "Sala borrada" : "Sala: nombre, distribución o accesos",
     detalle: distribucion + " · " + acceso.length + " personas con acceso"}];
-  const problemas = Object.keys(estados).filter(k => k === "doc" || +k < total).map(k => "PC " + (k === "doc" ? "Docente" : pcs[k]) + " (" + ESTADOS[est(k).e] + (estados[k].nota ? ": " + estados[k].nota : "") + ")");
+  const problemas = Object.keys(estados).filter(k => k === "doc" || slots[+k]).map(k => "PC " + (k === "doc" ? "Docente" : pcs[k]) + " (" + ESTADOS[est(k).e] + (estados[k].nota ? ": " + estados[k].nota : "") + ")");
   cambios.push({clave: salaId + "/config", cuando: cfg.editadoEn, quien: cfg.editadoPor, que: "Computadoras: números o estados",
     detalle: problemas.length ? "Con problemas: " + problemas.join(", ") : "Todas funcionan"});
   cursos.forEach(c => {
     const ubicados = materiasDe(c).map(m => {
-      const n = Object.keys(m.asientos || {}).filter(k => +k < total).reduce((s, k) => s + (m.asientos[k] || []).length, 0);
+      const n = Object.keys(m.asientos || {}).filter(k => slots[+k]).reduce((s, k) => s + (m.asientos[k] || []).length, 0);
       return m.nombre + ": " + n + " ubicados";
     });
     cambios.push({clave: salaId + "/c/" + c.id, cuando: c.editadoEn, quien: c.editadoPor,
@@ -156,6 +159,16 @@ function sincronizarSala(salaId, token) {
       detalle: (c.alumnos || []).length + " alumnos · " + ubicados.join(" · ")});
   });
   registrar(libro, nombre, cambios);
+}
+
+// Las salas anteriores guardaban columnas («lados»), con un pasillo entre cada una.
+function mapaDe(sala) {
+  const m = sala.mapa;
+  if (m && Array.isArray(m.pcs)) return {filas: +m.filas || 1, cols: +m.cols || 1, pcs: m.pcs.map(p => p ? {f: +p.f, c: +p.c} : null), pizarron: m.pizarron === "abajo" ? "abajo" : "arriba"};
+  const lados = (sala.lados && sala.lados.length) ? sala.lados : LADOS_INICIALES;
+  const pcs = [];
+  lados.forEach((l, j) => { for (let k = 0; k < (+l.n || 0); k++) pcs.push({f: k, c: j * 2}); });
+  return {filas: Math.max.apply(null, lados.map(l => +l.n || 0)), cols: lados.length * 2 - 1, pcs: pcs, pizarron: "arriba"};
 }
 
 // Reemplaza las filas de una sala (identificada por la última columna, oculta) y deja las de las demás.
