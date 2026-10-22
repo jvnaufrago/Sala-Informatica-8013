@@ -1,6 +1,7 @@
 {
   "projects": {
-    "Sala Informatica 8013": "sala-informatica-8013"
+    "Sala Informatica 8013": "sala-informatica-8013",
+    "default": "sala-informatica-8013"
   },
   "targets": {},
   "etags": {}
