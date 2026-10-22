@@ -108,7 +108,7 @@ firebase deploy
 En **Salas y usuarios** (solo lo ves vos, como dueño) podés:
 
 - **Crear salas** nuevas, ordenarlas con las flechas ↑ ↓ y ponerles una ubicación (por ejemplo «Planta alta»).
-- **Cambiar la distribución** de cada sala: de 1 a 4 columnas de computadoras, de izquierda a derecha mirando al pizarrón, con hasta 40 PCs cada una, y si tiene o no computadora docente. Antes de guardar se hace una copia en el historial. Si quitás computadoras, los alumnos que estaban en ellas quedan «sin PC».
+- **Armar la distribución** de cada sala en una grilla, tal como están las computadoras: cada casillero que tocás pasa por vacío → PC de alumnos → PC docente → vacío. Las columnas vacías se ven como pasillo, y el pizarrón puede ir arriba o abajo. A las PC docentes no se les asignan alumnos, pero sí se les marca el estado. Antes de guardar se hace una copia en el historial. Si sacás una computadora, los alumnos que estaban en ella quedan «sin PC».
 - **Borrar una sala**: deja de verse, pero sus cursos quedan guardados y la podés recuperar desde «Salas borradas».
 
 ## 8. Quién puede ver cada sala
@@ -122,6 +122,13 @@ Cada persona ve solamente las salas donde la agregaste. Si alguien entra con un 
 
 A diferencia de la versión en Claude, acá los docentes **no pueden modificar la aplicación**: solo vos podés publicar cambios, porque solo vos tenés acceso al proyecto en Firebase.
 
+## Comentarios de la sala
+
+Debajo del plano está **Comentarios de la sala**. Cualquiera que tenga acceso a la sala, también los lectores, puede dejar un comentario sobre la sala en general o sobre una PC en particular: algo que falta, que no anda o que conviene saber. Las PC con comentarios sin resolver muestran 💬 y la cantidad.
+
+- Los **editores** y vos los marcan como **resueltos** (y los pueden reabrir).
+- Cada comentario lo puede **borrar** quien lo escribió, o vos como dueño.
+
 ## 9. Copiar todo a la planilla de Google
 
 Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO SALA INFORMATICA 8013** unos segundos después:
@@ -131,6 +138,7 @@ Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO
 | **Salas** | Nombre, ubicación, distribución y quién puede editar o mirar cada sala. |
 | **Alumnos** | Una fila por alumno y materia: sala, curso, materia, PC, ubicación y estado de la PC. |
 | **Computadoras** | Una fila por PC: estado, detalle y qué alumnos la usan en cada curso y materia. |
+| **Comentarios** | Los comentarios de cada sala: sobre qué, quién, cuándo y si está resuelto. |
 | **Registro** | Una fila por cada cambio: cuándo, en qué sala, qué cambió y quién lo hizo. |
 
 La planilla es una **copia para consultar**. Lo que se escribe a mano en ella se pisa en la siguiente copia; los cambios se hacen siempre en el plano. La primera vez, el registro anterior se guarda en la hoja **Registro anterior**.

@@ -201,4 +201,26 @@ ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0
 .gridedit{display:grid;gap:3px}
 .gcell{aspect-ratio:1;min-width:0;padding:0;border-radius:5px;border:1px dashed var(--line);background:var(--free);font-family:var(--f-mono);font-size:11px;font-weight:700;overflow:hidden}
 .gcell.on{background:var(--ink);color:var(--paper);border:1px solid var(--ink)}
+.gcell.on.doc{background:var(--chalk);color:var(--chalk-ink);border-color:var(--chalk)}
+.pc.docpc{border-color:var(--chalk);background:var(--surface)}
+.pc.docpc .num{background:var(--chalk);color:var(--chalk-ink)}
+.pc.docpc .num::after{background:var(--chalk)}
+.cmt{display:inline-block;align-self:flex-start;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--free);color:var(--ink);border:1px solid var(--line);white-space:nowrap}
+.pc.der .cmt{align-self:flex-end}
+.comform{display:flex;flex-direction:column;gap:6px}
+.comform textarea{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;min-height:60px}
+.comform textarea:focus{border-color:var(--accent);outline:none}
+.comform select{flex:1;min-width:0}
+ul.coms{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.com{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.com.done{border-left-color:var(--okc);opacity:.75}
+.com p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.comhead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px}
+.comhead b{overflow-wrap:anywhere}
+.comhead time{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.pctag{font-family:var(--f-mono);font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--ink);color:var(--paper)}
+.pctag.gen{background:var(--free);color:var(--muted)}
+.com .tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;background:var(--okc);color:var(--surface);font-weight:700}
+.com .acts{display:flex;gap:4px;flex-wrap:wrap}
+.com .acts button{padding:3px 8px;font-size:13px}
 .gboard{border:2px solid var(--ink);border-radius:4px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px}

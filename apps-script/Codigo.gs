@@ -85,13 +85,14 @@ function sincronizarSala(salaId, token) {
   if (!sala) throw new Error("la sala no existe");
   const cfg = leerDoc("salas/" + salaId + "/datos/config", token) || {};
   const cursos = leerColeccion("salas/" + salaId + "/cursos", token);
+  const comentarios = leerColeccion("salas/" + salaId + "/comentarios", token);
 
   const nombre = sala.nombre || salaId;
   const mapa = mapaDe(sala);
   const docente = sala.docente !== false;
   // slots[i] es el casillero de la PC i, o null si se sacó; la fila se cuenta desde el pizarrón
   const slots = mapa.pcs;
-  const ubic = slots.map(p => p ? "Fila " + (mapa.pizarron === "abajo" ? mapa.filas - p.f : p.f + 1) + ", columna " + (p.c + 1) : "");
+  const ubic = slots.map(p => p ? "Fila " + (mapa.pizarron === "abajo" ? mapa.filas - p.f : p.f + 1) + ", columna " + (p.c + 1) + (p.doc ? " (docente)" : "") : "");
   const total = slots.length;
   const pcs = ubic.map((_, i) => cfg.pcs && cfg.pcs[i] != null && String(cfg.pcs[i]).trim() ? String(cfg.pcs[i]) : String(i + 1));
   const estados = cfg.estados || {};
@@ -104,7 +105,7 @@ function sincronizarSala(salaId, token) {
   activos.forEach(c => materiasDe(c).forEach(m => {
     const asientos = m.asientos || {}, pcDe = {};
     Object.keys(asientos).forEach(k => {
-      if (!slots[+k]) return;
+      if (!slots[+k] || slots[+k].doc) return;
       const ids = asientos[k] || [];
       ids.forEach(id => { pcDe[id] = +k; });
       const ns = ids.map(id => ((c.alumnos || []).find(a => a.id === id) || {}).nombre).filter(Boolean);
@@ -132,7 +133,8 @@ function sincronizarSala(salaId, token) {
   }
 
   const cantidad = slots.filter(Boolean).length;
-  const distribucion = cantidad + " PCs en " + mapa.filas + " filas × " + mapa.cols + " columnas · pizarrón " + mapa.pizarron + (docente ? " · PC docente" : "");
+  const docentes = slots.filter(p => p && p.doc).length + (docente ? 1 : 0);
+  const distribucion = (cantidad - slots.filter(p => p && p.doc).length) + " PCs de alumnos y " + docentes + " docentes en " + mapa.filas + " filas × " + mapa.cols + " columnas · pizarrón " + mapa.pizarron + (docente ? " · escritorio docente aparte" : "");
   const editores = sala.editores || [], acceso = sala.acceso || [];
   const salaFila = [[nombre + (sala.borrado ? " (borrada)" : ""), sala.ubicacion || "", distribucion, cantidad + (docente ? 1 : 0),
     editores.join(", "), acceso.filter(x => editores.indexOf(x) < 0).join(", "), fecha(Date.now())]];
@@ -140,6 +142,10 @@ function sincronizarSala(salaId, token) {
   const libro = SpreadsheetApp.openById(PLANILLA_ID);
   reemplazar(libro, "Salas", ["Sala", "Ubicación", "Distribución", "Computadoras", "Pueden editar", "Solo miran", "Última copia"], salaId, salaFila, 0);
   reemplazar(libro, "Alumnos", ["Sala", "Curso", "Materia", "Alumno", "PC", "Ubicación", "Estado de la PC", "Detalle de la PC"], salaId, alumnos, 4);
+  const coms = sala.borrado ? [] : comentarios.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).map(c => [nombre,
+    c.pc === "" || c.pc == null ? "La sala" : "PC " + (c.pc === "doc" ? "Docente" : slots[+c.pc] ? pcs[+c.pc] : c.pcNombre || c.pc),
+    c.t ? fecha(c.t) : "", c.autor || "", c.texto || "", c.resuelto ? "Resuelto" + (c.resueltoPor ? " por " + c.resueltoPor : "") : "Sin resolver"]);
+  reemplazar(libro, "Comentarios", ["Sala", "Sobre", "Fecha y hora", "Autor", "Comentario", "Estado"], salaId, coms, 0);
   reemplazar(libro, "Computadoras", ["Sala", "PC", "Ubicación", "Estado", "Detalle", "Último cambio de estado", "Alumnos por curso y materia"], salaId, compus, 0);
 
   // Registro: una fila por cada documento que cambió desde la última copia
@@ -164,7 +170,7 @@ function sincronizarSala(salaId, token) {
 // Las salas anteriores guardaban columnas («lados»), con un pasillo entre cada una.
 function mapaDe(sala) {
   const m = sala.mapa;
-  if (m && Array.isArray(m.pcs)) return {filas: +m.filas || 1, cols: +m.cols || 1, pcs: m.pcs.map(p => p ? {f: +p.f, c: +p.c} : null), pizarron: m.pizarron === "abajo" ? "abajo" : "arriba"};
+  if (m && Array.isArray(m.pcs)) return {filas: +m.filas || 1, cols: +m.cols || 1, pcs: m.pcs.map(p => p ? {f: +p.f, c: +p.c, doc: !!p.doc} : null), pizarron: m.pizarron === "abajo" ? "abajo" : "arriba"};
   const lados = (sala.lados && sala.lados.length) ? sala.lados : LADOS_INICIALES;
   const pcs = [];
   lados.forEach((l, j) => { for (let k = 0; k < (+l.n || 0); k++) pcs.push({f: k, c: j * 2}); });

@@ -47,6 +47,21 @@ service cloud.firestore {
         allow delete: if isOwner();
       }
 
+      // Comentarios: cualquiera con acceso a la sala comenta con su propio correo.
+      // Los editores solo pueden marcarlos como resueltos; borran el autor o el dueño.
+      match /comentarios/{id} {
+        allow read: if canReadSala(s);
+        allow create: if canReadSala(s)
+          && request.resource.data.autor == myEmail()
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() > 0
+          && request.resource.data.texto.size() <= 1000
+          && request.resource.data.resuelto == false;
+        allow update: if canEditSala(s)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resuelto', 'resueltoPor', 'resueltoEn']);
+        allow delete: if isOwner() || (signedIn() && resource.data.autor == myEmail());
+      }
+
       // Historial de versiones: los editores agregan, nadie modifica, solo el dueño borra.
       match /historial/{id} {
         allow read: if canReadSala(s);

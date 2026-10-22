@@ -39,7 +39,7 @@ function normCourse(id,c,i){
     alumnos:Array.isArray(c&&c.alumnos)?c.alumnos.filter(a=>a&&a.id).map(a=>({id:String(a.id),nombre:String(a.nombre||"")})):[],
     materias:normMaterias(c),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
 }
-// Distribución: una grilla de filas × columnas. pcs[i] es el casillero {f,c} de la computadora i,
+// Distribución: una grilla de filas × columnas. pcs[i] es el casillero {f,c,doc?} de la computadora i,
 // o null si se sacó: así las demás no cambian de número ni pierden sus alumnos.
 function normMapa(s){
   const m=s&&s.mapa;
@@ -48,7 +48,7 @@ function normMapa(s){
     const pcs=m.pcs.slice(0,MAX_PC).map(p=>{
       const f=Math.round(+(p&&p.f)), c=Math.round(+(p&&p.c)), k=f+","+c;
       if(!p||!(f>=0&&f<filas&&c>=0&&c<cols)||usados.has(k)) return null;
-      usados.add(k); return {f,c};
+      usados.add(k); return p.doc?{f,c,doc:true}:{f,c};
     });
     return {filas,cols,pcs,pizarron:m.pizarron==="abajo"?"abajo":"arriba"};
   }
@@ -69,17 +69,19 @@ const salasVis=()=>Object.values(salas).filter(s=>!s.borrado).sort((a,b)=>a.orde
 const salasBorradas=()=>Object.values(salas).filter(s=>s.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
 const total=()=>S()?S().mapa.pcs.length:0;          // casilleros de número, incluidos los sacados
 const existe=i=>!!(S()&&S().mapa.pcs[i]);
-const cantPcs=()=>S()?S().mapa.pcs.filter(Boolean).length:0;
+const esDoc=i=>!!(S()&&S().mapa.pcs[i]&&S().mapa.pcs[i].doc);   // PC docente: tiene estado pero no alumnos
+const cantPcs=()=>S()?S().mapa.pcs.filter(p=>p&&!p.doc).length:0;
+const cantDoc=()=>S()?S().mapa.pcs.filter(p=>p&&p.doc).length+(S().docente?1:0):0;
 const normPcs=p=>Array.from({length:total()},(_,i)=>Array.isArray(p)&&p[i]!=null&&String(p[i]).trim()?String(p[i]):String(i+1));
 const visibles=()=>Object.values(cursos).filter(c=>!c.borrado).sort((a,b)=>a.creado-b.creado);
 const papelera=()=>Object.values(cursos).filter(c=>c.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
 const course=()=>{const c=cursos[current]; return c&&!c.borrado?c:null;};
 const mat=c=>{const ms=c.materias||[]; return ms.find(m=>m.id===curMat[c.id])||ms[0]||{id:"",nombre:"",asientos:c.asientos||{}};};
 // las computadoras que ya no existen en la distribución actual no cuentan como asiento
-const seatOf=(c,aid)=>{const s=mat(c).asientos; for(const k in s) if(existe(+k)&&s[k].includes(aid)) return +k; return null;};
+const seatOf=(c,aid)=>{const s=mat(c).asientos; for(const k in s) if(existe(+k)&&!esDoc(+k)&&s[k].includes(aid)) return +k; return null;};
 const removeFromSeats=(c,aid,todas)=>(todas?c.materias:[mat(c)]).forEach(m=>{const s=m.asientos;
   for(const k in s){s[k]=s[k].filter(x=>x!==aid); if(!s[k].length) delete s[k];}});
-const atPc=(c,i)=>c?(mat(c).asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
+const atPc=(c,i)=>c&&!esDoc(i)?(mat(c).asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
 const courseBody=c=>({nombre:c.nombre,creado:c.creado,alumnos:c.alumnos,materias:c.materias,borrado:!!c.borrado,borradoEn:c.borradoEn||0});
 const pickMat=(cid,mid)=>{curMat[cid]=mid; try{localStorage.setItem("aula-materias",JSON.stringify(curMat))}catch(_){}};
 const fullState=()=>({pcs:pcs.slice(),cursos:visibles().map(c=>Object.assign({id:c.id},clone(courseBody(c))))});
@@ -232,9 +234,12 @@ function draft(){
   if(!layoutDraft||layoutDraft.id!==s.id) layoutDraft=Object.assign({id:s.id,docente:s.docente,base:s.mapa.pcs.length},clone(s.mapa));
   return layoutDraft;
 }
-const draftTotal=()=>layoutDraft?layoutDraft.pcs.filter(Boolean).length:0;
+const draftTotal=()=>layoutDraft?layoutDraft.pcs.filter(p=>p&&!p.doc).length:0;
+const draftDoc=()=>layoutDraft?layoutDraft.pcs.filter(p=>p&&p.doc).length+(layoutDraft.docente?1:0):0;
 function toggleCell(f,c){
+  // cada toque avanza: vacío → PC de alumnos → PC docente → vacío
   const d=draft(), i=d.pcs.findIndex(p=>p&&p.f===f&&p.c===c);
+  if(i>=0&&!d.pcs[i].doc){ d.pcs[i]={f,c,doc:true}; return; }
   if(i>=0){ if(i>=d.base) d.pcs.splice(i,1); else d.pcs[i]=null; return; }
   const j=d.pcs.indexOf(null);           // primero se reusan los números libres
   if(j>=0) d.pcs[j]={f,c}; else if(d.pcs.length<MAX_PC) d.pcs.push({f,c});
@@ -248,8 +253,8 @@ function gridEditHTML(d){
   const nombre=i=>i<pcs.length&&existe(i)?pcs[i]:String(i+1);
   let cells="";
   for(let f=0;f<d.filas;f++) for(let c=0;c<d.cols;c++){
-    const i=at[f+","+c];
-    cells+=`<button type="button" class="gcell ${i!==undefined?"on":""}" data-cell="${f},${c}" aria-label="Fila ${f+1}, columna ${c+1}${i!==undefined?`: PC ${esc(nombre(i))}`:", vacío"}">${i!==undefined?esc(nombre(i)):""}</button>`;
+    const i=at[f+","+c], doc=i!==undefined&&d.pcs[i].doc;
+    cells+=`<button type="button" class="gcell ${i!==undefined?"on":""} ${doc?"doc":""}" data-cell="${f},${c}" aria-label="Fila ${f+1}, columna ${c+1}${i!==undefined?`: PC ${doc?"docente ":""}${esc(nombre(i))}`:", vacío"}">${i!==undefined?esc(nombre(i)):""}</button>`;
   }
   const board=`<div class="gboard">Pizarrón</div>`;
   return (d.pizarron==="arriba"?board:"")+`<div class="gridedit" style="grid-template-columns:repeat(${d.cols},minmax(0,1fr))">${cells}</div>`+(d.pizarron==="abajo"?board:"");
@@ -285,7 +290,7 @@ function renderAdmin(){
         <button type="submit">Guardar nombre y ubicación</button>
       </form>
       <div class="label">Distribución de las computadoras</div>
-      <p class="note">Tocá un casillero para poner o sacar una computadora, tal como están en la sala. Las columnas vacías se ven como pasillo. Cada PC nueva toma el primer número libre; después lo podés cambiar con «Editar números».</p>
+      <p class="note">Tocá un casillero para ubicar las computadoras tal como están en la sala. Cada toque cambia: vacío → <b>PC de alumnos</b> → <b style="background:var(--chalk);color:var(--chalk-ink);padding:0 4px;border-radius:3px">PC docente</b> → vacío. Las columnas vacías se ven como pasillo. Cada PC nueva toma el primer número libre; después lo podés cambiar con «Editar números».</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
         <label class="check">Filas <input type="number" id="layoutFilas" value="${d.filas}" min="1" max="${MAX_FILAS}" style="width:64px"></label>
         <label class="check">Columnas <input type="number" id="layoutCols" value="${d.cols}" min="1" max="${MAX_COLS}" style="width:64px"></label>
@@ -293,8 +298,8 @@ function renderAdmin(){
       </div>
       ${gridEditHTML(d)}
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <label class="check"><input type="checkbox" id="layoutDoc" ${d.docente?"checked":""}> Computadora docente</label>
-        <span class="note" id="layoutTotal">${draftTotal()} computadoras${d.docente?" + la docente":""}</span>
+        <label class="check"><input type="checkbox" id="layoutDoc" ${d.docente?"checked":""}> Escritorio docente aparte, junto al pizarrón</label>
+        <span class="note" id="layoutTotal">${draftTotal()} PCs de alumnos · ${draftDoc()} docentes</span>
         <button type="button" class="ghost" id="layoutClear">Sacar todas</button>
       </div>
       <p class="note">Si sacás una computadora, los alumnos ubicados en ella quedan «sin PC» y se borra su estado. Antes de guardar se hace una copia en el historial.</p>
@@ -351,11 +356,13 @@ document.addEventListener("click",e=>{
     // los números que se sacaron o pasaron a otro casillero quedan libres: sin alumnos, sin estado y con su número inicial
     const viejo=s.mapa.pcs;
     const cambiados=d.pcs.map((p,i)=>i).filter(i=>{const a=viejo[i], b=d.pcs[i]; return !a!==!b||(a&&b&&(a.f!==b.f||a.c!==b.c));});
+    // las que pasaron a ser docentes también pierden sus alumnos, pero conservan número y estado
+    const sinAlumnos=cambiados.concat(d.pcs.map((p,i)=>i).filter(i=>d.pcs[i]&&d.pcs[i].doc&&!(viejo[i]&&viejo[i].doc)));
     s.mapa={filas:d.filas,cols:d.cols,pcs:d.pcs,pizarron:d.pizarron}; s.docente=d.docente;
     saveSala(s); pcs=normPcs(pcs);
     cambiados.forEach(i=>{delete estados[i]; pcs[i]=String(i+1);});
     Object.values(cursos).forEach(c=>{let tocado=false;
-      c.materias.forEach(m=>cambiados.forEach(i=>{if(m.asientos[i]){delete m.asientos[i]; tocado=true;}}));
+      c.materias.forEach(m=>sinAlumnos.forEach(i=>{if(m.asientos[i]){delete m.asientos[i]; tocado=true;}}));
       if(tocado) markDirty("c:"+c.id);});
     markDirty("config"); layoutDraft=null; selPc=null; adminMsg=""; render(); setStatus("Distribución guardada"); return}
   if(t.id==="delSalaBtn"){confirmDelSala=true;renderAdmin();return}
@@ -394,7 +401,7 @@ document.addEventListener("change",e=>{
 
 
 // ---------- render ----------
-function render(){renderHead();renderSalas();renderCourses();renderMaterias();renderTrash();renderPlan();renderPanel();renderHist();renderAdmin();}
+function render(){renderHead();renderSalas();renderCourses();renderMaterias();renderTrash();renderPlan();renderPanel();renderComentarios();renderHist();renderAdmin();}
 function showBanner(){
   const b=$("banner");
   if(readOnly&&loaded&&S()){b.innerHTML=`<b>Modo lectura</b><span>Podés ver esta sala pero no modificarla. Pedile al responsable permiso de edición.</span>`;b.hidden=false;}
@@ -404,7 +411,7 @@ function renderHead(){
   const s=S();
   $("salaTitle").textContent=s?s.nombre:"Sala Informática 8013";
   document.title=s?s.nombre:"Sala Informática 8013";
-  $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${cantPcs()} computadoras${s.docente?" + la docente":""} · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
+  $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${cantPcs()} computadoras${cantDoc()?` + ${cantDoc()} docente${cantDoc()>1?"s":""}`:""} · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
 }
 function renderSalas(){
   const v=salasVis();
@@ -448,17 +455,17 @@ const est=k=>(estados[k]&&ESTADOS[estados[k].e])?estados[k]:{e:"ok",nota:""};
 const pcName=k=>k==="doc"?"Docente":pcs[k];
 function badge(k){const x=est(k); return x.e==="ok"?"":`<span class="stbadge st-${x.e}" title="${esc(ESTADOS[x.e]+(x.nota?": "+x.nota:""))}">${ESTADOS[x.e]}</span>`;}
 function pcHTML(i,pos,der){
-  const c=course(); const als=atPc(c,i); const x=est(i);
-  const who=als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
+  const c=course(); const als=atPc(c,i); const x=est(i), doc=esDoc(i);
+  const who=doc?`<span class="who"><span>Docente</span></span>`:als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
   const cnt=als.length>1?`<span class="cnt">${als.length}</span>`:"";
-  const cls=`pc ${als.length?"taken":""} ${der?"der":""} st-${x.e}`, st=`style="${pos}"`;
-  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}</span>${cnt}`;
+  const cls=`pc ${als.length?"taken":""} ${doc?"docpc":""} ${der?"der":""} st-${x.e}`, st=`style="${pos}"`;
+  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}${comBadge(i)}</span>${cnt}`;
   if(editNums&&!readOnly) return `<div class="${cls}" ${st}><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
   if(readOnly) return `<div class="${cls}" ${st}>${body}</div>`;
-  return `<button type="button" class="${cls} ${selPc===i?"sel":""}" ${st} data-pc="${i}" aria-label="Computadora ${esc(pcs[i])}, ${ESTADOS[x.e]}, ${als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
+  return `<button type="button" class="${cls} ${selPc===i?"sel":""}" ${st} data-pc="${i}" aria-label="Computadora ${doc?"docente ":""}${esc(pcs[i])}, ${ESTADOS[x.e]}, ${doc?"":als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
 }
 function teacherHTML(){
-  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}</span>`;
+  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}${comBadge("doc")}</span>`;
   return readOnly?`<div class="teacher st-${x.e}">${inner}</div>`:`<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
 }
 const pcKeys=()=>Array.from({length:total()},(_,i)=>i).filter(existe).concat(S()&&S().docente?["doc"]:[]);
@@ -503,7 +510,7 @@ function renderPlan(){
   if(selPc!==null&&!editNums&&!readOnly){
     const head=`<div class="assignhead"><span>PC <strong>${esc(pcName(selPc))}</strong></span><button type="button" class="ghost" id="assignClose">Cerrar</button></div>`;
     let seats="";
-    if(c&&selPc!=="doc"){
+    if(c&&selPc!=="doc"&&!esDoc(selPc)){
       const here=atPc(c,selPc);
       const opts=c.alumnos.filter(a=>!here.includes(a)).sort((a,b)=>{const sa=seatOf(c,a.id)!==null, sb=seatOf(c,b.id)!==null; return sa-sb||a.nombre.localeCompare(b.nombre,"es")}).map(a=>{
         const s=seatOf(c,a.id); const tag=s!==null?` (ahora en PC ${pcs[s]})`:"";
@@ -513,7 +520,7 @@ function renderPlan(){
         ${here.length?`<ul class="here">${here.map(a=>`<li><span>${esc(a.nombre)}</span><button type="button" class="ghost danger" data-unseat="${a.id}">Quitar de esta PC</button></li>`).join("")}</ul>`:""}
         ${opts?`<select id="assignSel" aria-label="Sumar alumno a esta computadora"><option value="">+ Sumar alumno a esta PC…</option>${opts}</select>`:`<span class="note">Todos los alumnos del curso ya están en esta PC.</span>`}`;
     }
-    as.innerHTML=head+seats+estadoHTML(selPc);
+    as.innerHTML=head+seats+estadoHTML(selPc)+pcComsHTML(selPc);
     as.hidden=false;
   } else as.hidden=true;
 }
@@ -553,6 +560,64 @@ function studentHTML(c,a){
     <button type="button" class="ghost" data-edit="${a.id}" aria-label="Modificar ${esc(a.nombre)}">Editar</button>
     <button type="button" class="ghost danger" data-del="${a.id}" aria-label="Borrar ${esc(a.nombre)}">✕</button></li>`;
 }
+
+// ---------- comentarios de la sala ----------
+// Cualquiera con acceso a la sala comenta (también los lectores); los editores los marcan como resueltos.
+let comentarios=[], verResueltos=false, confirmDelCom=null;
+const comAbiertos=k=>comentarios.filter(c=>!c.resuelto&&c.pc!==""&&String(c.pc)===String(k)).length;
+function comBadge(k){const n=comAbiertos(k); return n?`<span class="cmt" title="${n} ${n>1?"comentarios":"comentario"} sin resolver">💬 ${n}</span>`:"";}
+const comPcNombre=c=>c.pc==="doc"?"Docente":existe(+c.pc)?pcs[+c.pc]:c.pcNombre||c.pc;
+function comHTML(c){
+  const puedeBorrar=canAdmin||c.autor===currentEmail;
+  return `<li class="com ${c.resuelto?"done":""}">
+    <div class="comhead"><b>${esc(c.autor)}</b><time>${fmt(c.t)}</time>${c.pc!==""?`<span class="pctag">PC ${esc(comPcNombre(c))}</span>`:`<span class="pctag gen">Sala</span>`}
+      ${c.resuelto?`<span class="tag">resuelto${c.resueltoPor?" por "+esc(c.resueltoPor):""}</span>`:""}</div>
+    <p>${esc(c.texto)}</p>
+    <div class="acts">${readOnly?"":`<button type="button" class="ghost" data-comres="${c.id}">${c.resuelto?"Reabrir":"Marcar resuelto"}</button>`}
+      ${puedeBorrar?`<button type="button" class="ghost danger" data-comdel="${c.id}">Borrar</button>`:""}</div>
+    ${confirmDelCom===c.id?`<div class="confirm">¿Borrar este comentario? No se puede deshacer.
+      <button type="button" class="danger solid" data-comdelyes="${c.id}">Borrar</button><button type="button" data-comdelno="1">Cancelar</button></div>`:""}
+  </li>`;
+}
+function pcComsHTML(k){
+  const l=comentarios.filter(c=>!c.resuelto&&c.pc!==""&&String(c.pc)===String(k));
+  return l.length?`<div class="estado"><div class="label">Comentarios sin resolver</div><ul class="coms">${l.map(comHTML).join("")}</ul></div>`:"";
+}
+function renderComentarios(){
+  const box=$("comments"), s=S();
+  box.hidden=!s||!loaded; if(box.hidden)return;
+  const abiertos=comentarios.filter(c=>!c.resuelto), resueltos=comentarios.length-abiertos.length;
+  const lista=verResueltos?comentarios:abiertos;
+  const opts=pcKeys().map(k=>`<option value="${k}">PC ${esc(pcName(k))}${k==="doc"||esDoc(k)?" (docente)":""}</option>`).join("");
+  box.innerHTML=`<div class="histtop"><div>
+      <h2>Comentarios de la sala <span class="note">· ${abiertos.length} sin resolver</span></h2>
+      <p class="note" style="margin:2px 0 0">Avisá algo que falta, que no anda o que conviene saber de ${esc(s.nombre)}. Lo ven todos los que tienen acceso a la sala.</p></div>
+      ${resueltos?`<button type="button" class="ghost" id="verResueltos">${verResueltos?"Ocultar resueltos":`Ver resueltos (${resueltos})`}</button>`:""}</div>
+    <form class="comform" id="comForm">
+      <textarea id="comTexto" rows="2" maxlength="1000" placeholder="Escribí tu comentario…" aria-label="Comentario"></textarea>
+      <div class="addrow"><select id="comPc" aria-label="Sobre qué es el comentario"><option value="">Sobre la sala en general</option>${opts}</select><button class="primary" type="submit">Comentar</button></div>
+    </form>
+    <ul class="coms">${lista.length?lista.map(comHTML).join(""):`<li class="empty-state"><span>${comentarios.length?"No hay comentarios sin resolver.":"Todavía no hay comentarios."}</span></li>`}</ul>`;
+}
+document.addEventListener("submit",e=>{
+  if(e.target.id!=="comForm")return; e.preventDefault();
+  const texto=$("comTexto").value.trim(), pc=$("comPc").value, sid=salaId; if(!texto||!S())return;
+  db.collection(base()+"/comentarios").add({texto,autor:currentEmail,t:Date.now(),pc,pcNombre:pc?pcName(pc==="doc"?"doc":+pc):"",resuelto:false,resueltoPor:"",resueltoEn:0})
+    .then(()=>{toSync.add(sid); planilla(); setStatus("Comentario guardado");})
+    .catch(err=>setStatus("No se pudo guardar el comentario ("+(err&&(err.code||err.message))+")."));
+  $("comTexto").value="";
+});
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button"); if(!t)return;
+  if(t.id==="verResueltos"){verResueltos=!verResueltos; renderComentarios(); return}
+  if(t.dataset.comdel){confirmDelCom=t.dataset.comdel; render(); return}
+  if(t.dataset.comdelno){confirmDelCom=null; render(); return}
+  if(t.dataset.comdelyes){const id=t.dataset.comdelyes, sid=salaId; confirmDelCom=null;
+    db.doc(base()+"/comentarios/"+id).delete().then(()=>{toSync.add(sid); planilla();}).catch(writeFailed); return}
+  if(t.dataset.comres&&!readOnly){const c=comentarios.find(x=>x.id===t.dataset.comres), sid=salaId; if(!c)return;
+    const r=!c.resuelto, data=Object.assign({},c,{resuelto:r,resueltoPor:r?currentEmail:"",resueltoEn:r?Date.now():0}); delete data.id;
+    db.doc(base()+"/comentarios/"+c.id).set(data).then(()=>{toSync.add(sid); planilla();}).catch(writeFailed); return}
+});
 
 function renderHist(){
   $("histBtn").hidden=!S();
@@ -665,9 +730,9 @@ document.addEventListener("paste",e=>{
 
 let dragId=null;
 document.addEventListener("dragstart",e=>{const li=e.target.closest&&e.target.closest("[data-drag]"); if(!li||readOnly)return; dragId=li.dataset.drag; e.dataTransfer.setData("text/plain",dragId); e.dataTransfer.effectAllowed="move";});
-document.addEventListener("dragover",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId&&pc.dataset.pc!=="doc"){e.preventDefault(); pc.classList.add("drop");}});
+document.addEventListener("dragover",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId&&pc.dataset.pc!=="doc"&&!esDoc(+pc.dataset.pc)){e.preventDefault(); pc.classList.add("drop");}});
 document.addEventListener("dragleave",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc)pc.classList.remove("drop");});
-document.addEventListener("drop",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId&&pc.dataset.pc!=="doc"){e.preventDefault(); assign(+pc.dataset.pc,dragId);} dragId=null;});
+document.addEventListener("drop",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId&&pc.dataset.pc!=="doc"&&!esDoc(+pc.dataset.pc)){e.preventDefault(); assign(+pc.dataset.pc,dragId);} dragId=null;});
 document.addEventListener("dragend",()=>{dragId=null;document.querySelectorAll(".drop").forEach(x=>x.classList.remove("drop"));});
 
 // ---------- datos remotos ----------
@@ -676,10 +741,10 @@ function remoteRender(){
   let pref=null; try{pref=localStorage.getItem("aula-curso-"+salaId)}catch(_){}
   if(!course()) current=(cursos[pref]&&!cursos[pref].borrado?pref:visibles()[0]?.id)||null;
   const a=document.activeElement;
-  if(a&&a.matches&&a.matches("input,select")&&a.closest(".wrap")){pending=true;renderHist();return;}
+  if(a&&a.matches&&a.matches("input,select,textarea")&&a.closest(".wrap")){pending=true;renderHist();return;}
   render();
 }
-document.addEventListener("focusout",()=>{setTimeout(()=>{const a=document.activeElement; if(pending&&!(a&&a.matches&&a.matches("input,select"))){pending=false;render();}},0)});
+document.addEventListener("focusout",()=>{setTimeout(()=>{const a=document.activeElement; if(pending&&!(a&&a.matches&&a.matches("input,select,textarea"))){pending=false;render();}},0)});
 
 // ---------- salas ----------
 const lost=e=>setStatus(e&&e.code==="permission-denied"?"Tu cuenta no tiene permiso para ver estos datos.":"Se perdió la conexión con los datos. Recargá la página.");
@@ -693,7 +758,7 @@ async function openSala(id){
   while(dirty.size||flushP) await flush();   // lo pendiente se guarda en la sala anterior
   unsubs.forEach(f=>f()); unsubs=[];
   salaId=id; try{if(id) localStorage.setItem("aula-sala",id)}catch(_){}
-  cursos={}; estados={}; pcs=normPcs([]); versiones=[]; lastAuto=0; current=null; selPc=null; editNums=false;
+  cursos={}; estados={}; pcs=normPcs([]); versiones=[]; comentarios=[]; confirmDelCom=null; lastAuto=0; current=null; selPc=null; editNums=false;
   editingStudent=confirmDelStudent=null; renamingCourse=confirmDelCourse=renamingMat=confirmDelSala=false; showTrash=false; confirmPurge=null;
   confirmRestore=confirmDelVer=null; layoutDraft=null; importData=null; adminMsg=""; loaded=false;
   roleUpdate(); showBanner(); render();
@@ -715,6 +780,11 @@ async function openSala(id){
     for(const cid in cursos) if(!seen.has(cid)&&!busy(cur+cid)) delete cursos[cid];
     if(loaded) remoteRender(); else ready();
   },lost));
+  unsubs.push(db.collection(base()+"/comentarios").orderBy("t","desc").limit(300).onSnapshot(q=>{
+    if(salaId!==id)return;
+    comentarios=q.docs.filter(d=>d.exists).map(d=>{const x=d.data(); return Object.assign({id:d.id,pc:""},x,{pc:x.pc==null?"":String(x.pc)});});
+    if(loaded) remoteRender();
+  },()=>{}));
   unsubs.push(db.collection(base()+"/historial").orderBy("t","desc").limit(200).onSnapshot(q=>{
     if(salaId!==id)return;
     versiones=q.docs.filter(d=>d.exists).map(d=>Object.assign({id:d.id},d.data()));
