@@ -124,7 +124,7 @@ A diferencia de la versión en Claude, acá los docentes **no pueden modificar l
 
 ## Comentarios de la sala
 
-Debajo del plano está **Comentarios de la sala**. Cualquiera que tenga acceso a la sala, también los lectores, puede dejar un comentario sobre la sala en general o sobre una PC en particular: algo que falta, que no anda o que conviene saber. Las PC con comentarios sin resolver muestran 💬 y la cantidad.
+Debajo del plano está **Comentarios de la sala**. Cualquiera que tenga acceso a la sala, también los lectores, puede dejar un comentario sobre la sala en general o sobre una PC en particular: algo que falta, que no anda o que conviene saber. Las PC con comentarios sin resolver muestran un globito con la cantidad.
 
 - Los **editores** y vos los marcan como **resueltos** (y los pueden reabrir).
 - Cada comentario lo puede **borrar** quien lo escribió, o vos como dueño.

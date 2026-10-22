@@ -26,70 +26,84 @@
     </div>
     <div class="headright">
       <div class="status" id="status" aria-live="polite">Cargando…</div>
-      <button type="button" id="histBtn" aria-expanded="false" aria-controls="hist">Historial</button>
+      <div class="toolbar" id="adminBar" hidden>
+        <button type="button" id="histBtn" aria-expanded="false" aria-controls="hist">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="histLabel">Historial</span></button>
+        <button type="button" id="exportBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>Descargar copia</button>
+        <button type="button" id="adminBtn" aria-expanded="false" aria-controls="admin">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14a6.5 6.5 0 0 1 3 6"/></svg>Salas y usuarios</button>
+      </div>
     </div>
   </header>
 
   <div class="banner" id="banner" hidden></div>
-  <div class="userbar" id="adminBar" hidden>
-    <span id="userChip"></span>
-    <button type="button" class="ghost" id="logoutBtn">Salir</button>
-    <button type="button" id="exportBtn">Descargar copia</button>
-    <button type="button" id="adminBtn" aria-expanded="false" aria-controls="admin">Salas y usuarios</button>
-  </div>
-  <section class="admin" id="admin" hidden aria-label="Administración"></section>
 
-  <section class="hist" id="hist" hidden aria-label="Historial de versiones">
-    <div class="histtop">
-      <div>
-        <h2>Historial de versiones</h2>
-        <p class="note" style="margin:2px 0 0" id="histNote">Se guarda una copia automática al empezar a trabajar y antes de borrar un curso, vaciar asientos o restaurar. Restaurar no borra nada: lo actual queda guardado como versión.</p>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Salas, cursos y materias">
+      <details class="menu" id="menuSalas" open hidden>
+        <summary><span class="mlabel">Salas</span><span class="mval" id="salasSum"></span></summary>
+        <div class="menubody" id="salas"></div>
+      </details>
+      <details class="menu" id="menuCursos" open>
+        <summary><span class="mlabel">Cursos</span><span class="mval" id="cursosSum"></span></summary>
+        <div class="menubody" id="courses"></div>
+        <div class="trash" id="trash" hidden></div>
+      </details>
+      <details class="menu" id="menuMaterias" open hidden>
+        <summary><span class="mlabel">Materias</span><span class="mval" id="matSum"></span></summary>
+        <div class="menubody" id="materias"></div>
+      </details>
+      <div class="userfoot" id="userFoot" hidden>
+        <span id="userChip"></span>
+        <button type="button" class="ghost" id="logoutBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg>Salir</button>
       </div>
-      <form class="addrow" id="saveVersion"><input type="text" id="versionName" placeholder="Nombre, ej. Inicio 2° cuatrimestre" aria-label="Nombre de la versión"><button class="primary" type="submit">Guardar versión</button></form>
-    </div>
-    <ul class="versions" id="histList"></ul>
-  </section>
+    </nav>
 
-  <section style="display:flex;flex-direction:column;gap:8px" id="salasBox" hidden>
-    <div class="label">Salas</div>
-    <div class="courses" id="salas"></div>
-  </section>
+    <div class="content">
+      <section class="admin" id="admin" hidden aria-label="Administración"></section>
 
-  <section style="display:flex;flex-direction:column;gap:8px" id="coursesBox">
-    <div class="label">Cursos</div>
-    <div class="courses" id="courses"></div>
-    <div class="label" id="matLabel" hidden>Materias</div>
-    <div class="courses" id="materias" hidden></div>
-    <div class="trash" id="trash" hidden></div>
-  </section>
-
-  <div class="main">
-    <section class="plan" id="planSec" aria-label="Plano del aula">
-      <div class="planbar">
-        <div class="label" id="planTitle">Plano</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button id="editNums" type="button">Editar números</button>
-          <button id="clearSeats" type="button" class="ghost">Vaciar asientos</button>
+      <section class="hist" id="hist" hidden aria-label="Historial de versiones">
+        <div class="histtop">
+          <div>
+            <h2>Historial de versiones</h2>
+            <p class="note" style="margin:2px 0 0" id="histNote">Se guarda una copia automática al empezar a trabajar y antes de borrar un curso, vaciar asientos o restaurar. Restaurar no borra nada: lo actual queda guardado como versión.</p>
+          </div>
+          <form class="addrow" id="saveVersion"><input type="text" id="versionName" placeholder="Nombre, ej. Inicio 2° cuatrimestre" aria-label="Nombre de la versión"><button class="primary" type="submit">Guardar versión</button></form>
         </div>
-      </div>
-      <div id="clearConfirm" class="confirm" hidden>
-        ¿Quitar a todos los alumnos de sus computadoras en esta materia?
-        <button type="button" class="danger solid" id="clearYes">Vaciar</button>
-        <button type="button" id="clearNo">Cancelar</button>
-      </div>
-      <div class="pcstatus" id="pcStatus"></div>
-      <div class="board" id="board">Pizarrón · frente del aula</div>
-      <div class="roomwrap" id="roomWrap"><div class="room" id="room"></div></div>
-      <div class="teacher-row" id="teacherRow"></div>
-      <div class="back label" id="backLabel">Fondo del aula</div>
-      <div class="assign" id="assign" style="order:5" hidden></div>
-      <p class="note" id="hint" style="order:6"></p>
-    </section>
+        <ul class="versions" id="histList"></ul>
+      </section>
 
-    <aside class="panel" id="panel"></aside>
+      <div class="main">
+        <section class="plan" id="planSec" aria-label="Plano del aula">
+          <div class="planbar">
+            <div class="label" id="planTitle">Plano</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button id="editNums" type="button">Editar números</button>
+              <button id="clearSeats" type="button" class="ghost">Vaciar asientos</button>
+            </div>
+          </div>
+          <div id="clearConfirm" class="confirm" hidden>
+            ¿Quitar a todos los alumnos de sus computadoras en esta materia?
+            <button type="button" class="danger solid" id="clearYes">Vaciar</button>
+            <button type="button" id="clearNo">Cancelar</button>
+          </div>
+          <div class="pcstatus" id="pcStatus"></div>
+          <div class="board" id="board">Pizarrón · frente del aula</div>
+          <div class="roomwrap" id="roomWrap"><div class="room" id="room"></div></div>
+          <div class="teacher-row" id="teacherRow"></div>
+          <div class="back label" id="backLabel">Fondo del aula</div>
+          <div class="assign" id="assign" style="order:5" hidden></div>
+          <p class="note" id="hint" style="order:6"></p>
+        </section>
+
+        <aside class="panel" id="panel"></aside>
+      </div>
+
+      <section class="hist" id="comments" aria-label="Comentarios de la sala" hidden></section>
+    </div>
   </div>
-
-  <section class="hist" id="comments" aria-label="Comentarios de la sala" hidden></section>
 </div>
 
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="undoBtn">Deshacer</button></div>

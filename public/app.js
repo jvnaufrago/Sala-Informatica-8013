@@ -7,6 +7,16 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o));
+const IC={
+  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash:'<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  com:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>'
+};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const iconBtn=(id,icon,label,extra="")=>`<button type="button" class="icon ${extra}" id="${id}" title="${label}" aria-label="${label}">${ic(icon)}</button>`;
 const DEF_LADOS=()=>[{nombre:"Lado izquierdo",n:10},{nombre:"Lado derecho",n:10}];
 const clampN=(v,max)=>Math.max(1,Math.min(max,Math.round(+v)||1));
 
@@ -261,7 +271,7 @@ function gridEditHTML(d){
 }
 function renderAdmin(){
   const bar=$("adminBar");
-  bar.hidden=!started; if(!started)return;
+  bar.hidden=$("userFoot").hidden=!started; if(!started)return;
   $("userChip").textContent=currentEmail+(canAdmin?" · dueño":!S()?"":readOnly?" · lector":" · editor");
   bar.querySelector("#adminBtn").hidden=!canAdmin;
   bar.querySelector("#adminBtn").setAttribute("aria-expanded",String(showAdmin));
@@ -413,31 +423,59 @@ function renderHead(){
   document.title=s?s.nombre:"Sala Informática 8013";
   $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${cantPcs()} computadoras${cantDoc()?` + ${cantDoc()} docente${cantDoc()>1?"s":""}`:""} · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
 }
+// ---------- menús del costado: salas, cursos y materias ----------
+// Cerrado, cada menú muestra igual lo elegido. Las acciones aparecen solo en el elegido.
 function renderSalas(){
   const v=salasVis();
-  $("salasBox").hidden=!(v.length>1||canAdmin);
-  $("salas").innerHTML=v.map(s=>`<button type="button" class="chip sala" data-sala="${s.id}" aria-pressed="${s.id===salaId}">${esc(s.nombre)}</button>`).join("")+
-    (canAdmin&&!v.length?`<span class="note">Todavía no hay salas. Creá la primera en «Salas y usuarios».</span>`:"");
+  $("menuSalas").hidden=!(v.length>1||canAdmin);
+  $("salasSum").textContent=S()?S().nombre:"";
+  $("salas").innerHTML=v.map(s=>`<div class="mitem ${s.id===salaId?"cur":""}">
+      <button type="button" class="mpick" data-sala="${s.id}" aria-current="${s.id===salaId}"><span class="mname">${esc(s.nombre)}${s.ubicacion?`<small>${esc(s.ubicacion)}</small>`:""}</span></button></div>`).join("")+
+    (canAdmin&&!v.length?`<p class="note mempty">Todavía no hay salas. Creá la primera en «Salas y usuarios».</p>`:"");
 }
 
+// al renombrar, el campo ocupa todo el ancho y crece en líneas para que se vea el nombre completo
+const renameHTML=(form,input,valor,label,cancel)=>`<form class="mitem cur mrename" id="${form}">
+  <textarea id="${input}" rows="${Math.max(1,Math.ceil(valor.length/22))}" maxlength="80" aria-label="${label}">${esc(valor)}</textarea>
+  <span class="mrbtns"><button type="button" class="ghost" id="${cancel}">Cancelar</button><button class="primary" type="submit">${ic("check")}Guardar</button></span></form>`;
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey&&e.target.matches&&e.target.matches(".mrename textarea")){e.preventDefault(); e.target.form.requestSubmit();}
+});
 function renderCourses(){
-  const box=$("courses"), tr=papelera();
-  $("coursesBox").hidden=!S();
-  box.innerHTML=visibles().map(c=>`<button type="button" class="chip" data-course="${c.id}" aria-pressed="${c.id===current}">${esc(c.nombre)}<span class="n">${c.alumnos.length}</span></button>`).join("")+
-    (readOnly?"":`<form class="newcourse" id="newCourse"><input type="text" id="newCourseName" placeholder="Nuevo curso, ej. 3° B" aria-label="Nombre del nuevo curso"><button class="primary" type="submit">Crear curso</button></form>`)+
-    (tr.length?`<button type="button" class="ghost" id="trashBtn" aria-expanded="${showTrash}">Papelera (${tr.length})</button>`:"");
+  const box=$("courses"), tr=papelera(), c=course();
+  $("menuCursos").hidden=!S();
+  $("cursosSum").textContent=c?c.nombre:"";
+  box.innerHTML=visibles().map(x=>{
+    const cur=x.id===current;
+    if(cur&&renamingCourse&&!readOnly) return renameHTML("renameCourse","courseNameIn",x.nombre,"Nombre del curso","renameNo");
+    return `<div class="mitem ${cur?"cur":""}">
+      <button type="button" class="mpick" data-course="${x.id}" aria-current="${cur}"><span class="mname">${esc(x.nombre)}</span><span class="mcount" title="${x.alumnos.length} alumnos">${x.alumnos.length}</span></button>
+      ${cur&&!readOnly?`<span class="macts">${iconBtn("renameBtn","edit","Renombrar curso")}${iconBtn("delCourseBtn","trash","Mandar a la papelera","danger")}</span>`:""}</div>
+      ${cur&&confirmDelCourse&&!readOnly?`<div class="confirm">¿Mandar «${esc(x.nombre)}» a la papelera? Se puede recuperar después.
+        <button type="button" class="danger solid" id="delCourseYes">A la papelera</button><button type="button" id="delCourseNo">Cancelar</button></div>`:""}`;
+  }).join("")+
+  (visibles().length?"":`<p class="note mempty">Todavía no hay cursos.</p>`)+
+  (readOnly?"":`<form class="madd" id="newCourse"><input type="text" id="newCourseName" placeholder="Nuevo curso, ej. 3° B" aria-label="Nombre del nuevo curso"><button class="icon primary" type="submit" title="Crear curso" aria-label="Crear curso">${ic("plus")}</button></form>`)+
+  (tr.length?`<button type="button" class="ghost mtrash" id="trashBtn" aria-expanded="${showTrash}">${ic("trash")}Papelera (${tr.length})</button>`:"");
 }
 function renderMaterias(){
   const box=$("materias"), c=course();
-  $("matLabel").hidden=box.hidden=!c; if(!c)return;
+  $("menuMaterias").hidden=!c; if(!c)return;
   const m=mat(c);
-  $("matLabel").textContent="Materias de "+c.nombre;
+  $("matSum").textContent=m.nombre;
   const ubic=x=>Object.keys(x.asientos).filter(k=>existe(+k)).reduce((n,k)=>n+x.asientos[k].length,0);
-  box.innerHTML=c.materias.map(x=>`<button type="button" class="chip mat" data-mat="${x.id}" aria-pressed="${x.id===m.id}">${esc(x.nombre)}<span class="n">${ubic(x)}</span></button>`).join("")+
-    (readOnly?"":renamingMat?`<form class="newcourse" id="renameMat"><input type="text" id="matNameIn" value="${esc(m.nombre)}" aria-label="Nombre de la materia"><button class="primary" type="submit">Guardar</button><button type="button" class="ghost" id="renameMatNo">Cancelar</button></form>`:
-      `<button type="button" class="ghost" id="renameMatBtn">Renombrar materia</button>${c.materias.length>1?`<button type="button" class="ghost danger" id="delMatBtn">Borrar materia</button>`:""}
-      <form class="newcourse" id="newMat"><input type="text" id="newMatName" placeholder="Nueva materia, ej. Robótica" aria-label="Nombre de la nueva materia"><button class="primary" type="submit">Crear materia</button></form>`);
+  box.innerHTML=`<p class="note mempty">De ${esc(c.nombre)}: los mismos alumnos, cada materia con su ubicación.</p>`+c.materias.map(x=>{
+    const cur=x.id===m.id;
+    if(cur&&renamingMat&&!readOnly) return renameHTML("renameMat","matNameIn",x.nombre,"Nombre de la materia","renameMatNo");
+    return `<div class="mitem mat ${cur?"cur":""}">
+      <button type="button" class="mpick" data-mat="${x.id}" aria-current="${cur}"><span class="mname">${esc(x.nombre)}</span><span class="mcount" title="${ubic(x)} ubicados">${ubic(x)}</span></button>
+      ${cur&&!readOnly?`<span class="macts">${iconBtn("renameMatBtn","edit","Renombrar materia")}${c.materias.length>1?iconBtn("delMatBtn","trash","Borrar materia","danger"):""}</span>`:""}</div>`;
+  }).join("")+
+  (readOnly?"":`<form class="madd" id="newMat"><input type="text" id="newMatName" placeholder="Nueva materia, ej. Robótica" aria-label="Nombre de la nueva materia"><button class="icon primary" type="submit" title="Crear materia" aria-label="Crear materia">${ic("plus")}</button></form>`);
 }
+// en el celular, al elegir algo se cierra su menú para volver al plano
+function cerrarEnMovil(t){ if(matchMedia("(max-width:860px)").matches){const d=t.closest("details"); if(d) d.open=false;} }
+if(matchMedia("(max-width:860px)").matches) document.querySelectorAll("details.menu").forEach(d=>{d.open=false;});
 function renderTrash(){
   const t=$("trash"), list=papelera();
   if(!showTrash||!list.length){t.hidden=true;return}
@@ -529,20 +567,15 @@ function renderPanel(){
   p.hidden=!S(); if(!S())return;
   if(!c){
     const msg=!loaded?["Cargando…",""]:
-      visibles().length?["Elegí un curso","Tocá uno de los cursos de arriba para ver sus alumnos."]:
-      readOnly?["Todavía no hay cursos","Cuando alguien con permiso cree uno, va a aparecer acá."]:["Todavía no hay cursos","Escribí el nombre arriba (por ejemplo «1° A») y tocá Crear curso."];
+      visibles().length?["Elegí un curso","Tocá uno en el menú Cursos para ver sus alumnos."]:
+      readOnly?["Todavía no hay cursos","Cuando alguien con permiso cree uno, va a aparecer acá."]:["Todavía no hay cursos","Escribí el nombre en el menú Cursos (por ejemplo «1° A») y tocá +."];
     p.innerHTML=`<div class="empty-state"><b>${msg[0]}</b><span>${msg[1]}</span></div>`; return;
   }
   const sentados=c.alumnos.filter(a=>seatOf(c,a.id)!==null).length;
   const list=c.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
-  let head;
-  if(readOnly) head=`<h2><span>${esc(c.nombre)}</span></h2>`;
-  else if(renamingCourse) head=`<form id="renameCourse" class="addrow"><input type="text" id="courseNameIn" value="${esc(c.nombre)}" aria-label="Nombre del curso"><button class="primary" type="submit">Guardar</button></form>`;
-  else head=`<h2><span>${esc(c.nombre)}</span><button type="button" class="ghost" id="renameBtn">Renombrar</button><button type="button" class="ghost danger" id="delCourseBtn">Borrar</button></h2>`;
-  if(confirmDelCourse&&!readOnly) head+=`<div class="confirm">¿Mandar «${esc(c.nombre)}» a la papelera? Se puede recuperar después.
-    <button type="button" class="danger solid" id="delCourseYes">Mandar a la papelera</button><button type="button" id="delCourseNo">Cancelar</button></div>`;
+  const head=`<h2><span>${esc(c.nombre)}</span><span class="pmat">${esc(mat(c).nombre)}</span></h2>`;
   p.innerHTML=head+(readOnly?"":`
-    <form class="addrow" id="addStudent"><input type="text" id="newStudent" placeholder="Nombre y apellido" aria-label="Nuevo alumno"><button class="primary" type="submit">Añadir</button></form>
+    <form class="addrow" id="addStudent"><input type="text" id="newStudent" placeholder="Nombre y apellido" aria-label="Nuevo alumno"><button class="primary" type="submit">${ic("plus")}Añadir</button></form>
     <p class="note" style="margin:-6px 0 0">Podés pegar varios nombres, uno por línea o separados por coma.</p>`)+`
     <p class="note" style="margin:0">Ubicación en <b>${esc(mat(c).nombre)}</b>. Los alumnos son los mismos en todas las materias del curso.</p>
     <div class="counts"><span><b>${c.alumnos.length}</b> alumnos</span><span><b>${sentados}</b> ubicados</span><span><b>${c.alumnos.length-sentados}</b> sin PC</span></div>
@@ -553,19 +586,19 @@ function studentHTML(c,a){
   const bad=s!==null&&(est(s).e==="rota"||est(s).e==="reparacion");
   const seat=`<span class="seat ${s===null?"none":""} ${bad?"bad":""}" ${bad?`title="La PC ${esc(pcs[s])} no funciona"`:""}>${s===null?"sin PC":"PC "+esc(pcs[s])}${bad?" ⚠":""}</span>`;
   if(readOnly) return `<li class="st">${seat}<span class="name">${esc(a.nombre)}</span></li>`;
-  if(editingStudent===a.id) return `<li><form class="st" data-editform="${a.id}"><input type="text" id="edit-${a.id}" value="${esc(a.nombre)}" aria-label="Nombre del alumno"><button class="primary" type="submit">OK</button></form></li>`;
+  if(editingStudent===a.id) return `<li><form class="st" data-editform="${a.id}"><input type="text" id="edit-${a.id}" value="${esc(a.nombre)}" aria-label="Nombre del alumno"><button class="icon primary" type="submit" title="Guardar" aria-label="Guardar">${ic("check")}</button></form></li>`;
   if(confirmDelStudent===a.id) return `<li class="confirm">¿Borrar a ${esc(a.nombre)}? <button type="button" class="danger solid" data-delyes="${a.id}">Borrar</button><button type="button" data-delno="1">Cancelar</button></li>`;
   return `<li class="st" draggable="true" data-drag="${a.id}">${seat}
     <span class="name">${esc(a.nombre)}</span>
-    <button type="button" class="ghost" data-edit="${a.id}" aria-label="Modificar ${esc(a.nombre)}">Editar</button>
-    <button type="button" class="ghost danger" data-del="${a.id}" aria-label="Borrar ${esc(a.nombre)}">✕</button></li>`;
+    <button type="button" class="icon" data-edit="${a.id}" title="Modificar" aria-label="Modificar ${esc(a.nombre)}">${ic("edit")}</button>
+    <button type="button" class="icon danger" data-del="${a.id}" title="Borrar" aria-label="Borrar ${esc(a.nombre)}">${ic("trash")}</button></li>`;
 }
 
 // ---------- comentarios de la sala ----------
 // Cualquiera con acceso a la sala comenta (también los lectores); los editores los marcan como resueltos.
 let comentarios=[], verResueltos=false, confirmDelCom=null;
 const comAbiertos=k=>comentarios.filter(c=>!c.resuelto&&c.pc!==""&&String(c.pc)===String(k)).length;
-function comBadge(k){const n=comAbiertos(k); return n?`<span class="cmt" title="${n} ${n>1?"comentarios":"comentario"} sin resolver">💬 ${n}</span>`:"";}
+function comBadge(k){const n=comAbiertos(k); return n?`<span class="cmt" title="${n} ${n>1?"comentarios":"comentario"} sin resolver"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.com}</svg>${n}</span>`:"";}
 const comPcNombre=c=>c.pc==="doc"?"Docente":existe(+c.pc)?pcs[+c.pc]:c.pcNombre||c.pc;
 function comHTML(c){
   const puedeBorrar=canAdmin||c.autor===currentEmail;
@@ -621,7 +654,7 @@ document.addEventListener("click",e=>{
 
 function renderHist(){
   $("histBtn").hidden=!S();
-  $("histBtn").textContent="Historial"+(versiones.length?` (${versiones.length})`:"");
+  $("histLabel").textContent="Historial"+(versiones.length?` (${versiones.length})`:"");
   $("histBtn").setAttribute("aria-expanded",String(showHist));
   $("hist").hidden=!showHist||!S();
   $("saveVersion").hidden=readOnly;
@@ -643,10 +676,10 @@ function assign(pc,aid){ if(!aid)return; changeCourse(current,c=>{removeFromSeat
 document.addEventListener("click",e=>{
   const t=e.target.closest("button"); if(!t)return;
   if(t.id==="undoBtn"){const f=undoFn; undoFn=null; $("toast").hidden=true; if(f){autoSnap();f();} return}
-  if(t.dataset.sala){openSala(t.dataset.sala);return}
-  if(t.dataset.course){current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=renamingMat=false;
+  if(t.dataset.sala){cerrarEnMovil(t);openSala(t.dataset.sala);return}
+  if(t.dataset.course){cerrarEnMovil(t);current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=renamingMat=false;
     try{localStorage.setItem("aula-curso-"+salaId,current)}catch(_){} render();return;}
-  if(t.dataset.mat){pickMat(current,t.dataset.mat);selPc=null;renamingMat=false;$("clearConfirm").hidden=true;render();return}
+  if(t.dataset.mat){cerrarEnMovil(t);pickMat(current,t.dataset.mat);selPc=null;renamingMat=false;$("clearConfirm").hidden=true;render();return}
   if(t.id==="histBtn"){showHist=!showHist;confirmRestore=confirmDelVer=null;renderHist();return}
   if(t.dataset.restore){confirmRestore=t.dataset.restore;confirmDelVer=null;renderHist();return}
   if(t.dataset.delver){confirmDelVer=t.dataset.delver;confirmRestore=null;renderHist();return}
@@ -678,9 +711,10 @@ document.addEventListener("click",e=>{
   if(t.id==="delMatBtn"){const c=course(); if(!c||c.materias.length<2)return; const m=mat(c); selPc=null;
     snapshotVersion(`Antes de borrar la materia ${m.nombre} de ${c.nombre}`,"auto");
     changeCourse(c.id,x=>{x.materias=x.materias.filter(y=>y.id!==m.id);},`Materia «${m.nombre}» borrada`); return}
-  if(t.id==="renameBtn"){renamingCourse=true;renderPanel();const i=$("courseNameIn");i.focus();i.select();return}
-  if(t.id==="delCourseBtn"){confirmDelCourse=true;renderPanel();return}
-  if(t.id==="delCourseNo"){confirmDelCourse=false;renderPanel();return}
+  if(t.id==="renameBtn"){renamingCourse=true;confirmDelCourse=false;renderCourses();const i=$("courseNameIn");i.focus();i.select();return}
+  if(t.id==="renameNo"){renamingCourse=false;renderCourses();return}
+  if(t.id==="delCourseBtn"){confirmDelCourse=true;renderCourses();return}
+  if(t.id==="delCourseNo"){confirmDelCourse=false;renderCourses();return}
   if(t.id==="delCourseYes"){const c=course(); confirmDelCourse=false; selPc=null;
     snapshotVersion(`Antes de borrar el curso ${c.nombre}`,"auto");
     changeCourse(c.id,x=>{x.borrado=true;x.borradoEn=Date.now();},`«${c.nombre}» se mandó a la papelera`);
