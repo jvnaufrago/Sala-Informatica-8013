@@ -1,0 +1,11 @@
+# Datos de alumnos: nunca subirlos a GitHub
+datos-plano.json
+plano-laboratorio-*.json
+
+# Archivos de Firebase y herramientas
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,67 @@
+rules_version = '2';
+
+// Reglas de seguridad del Plano del Laboratorio.
+// Reemplazá TU_CORREO@gmail.com por tu correo de Google (en minúsculas),
+// el mismo que pusiste en DUENO dentro de public/index.html.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function isOwner() {
+      return signedIn() && myEmail() == 'pisanagaston@hotmail.com';
+    }
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/usuarios/$(myEmail()));
+    }
+    function myRole() {
+      return get(/databases/$(database)/documents/usuarios/$(myEmail())).data.rol;
+    }
+    function canRead() {
+      return isOwner() || isMember();
+    }
+    function canEdit() {
+      return isOwner() || (isMember() && myRole() == 'editor');
+    }
+
+    // Lista de usuarios: solo el dueño la administra. Cada persona puede leer su propio permiso.
+    match /usuarios/{mail} {
+      allow read: if isOwner() || (signedIn() && mail == myEmail());
+      allow write: if isOwner()
+        && request.resource.data.rol in ['editor', 'lector'];
+      allow delete: if isOwner();
+    }
+
+    // Números y estado de las computadoras.
+    match /aula/{docId} {
+      allow read: if canRead();
+      allow write: if canEdit();
+    }
+
+    // Cursos: los editores crean y modifican (borrar = mandar a la papelera).
+    // Borrar un curso para siempre: solo el dueño.
+    match /cursos/{id} {
+      allow read: if canRead();
+      allow create, update: if canEdit();
+      allow delete: if isOwner();
+    }
+
+    // Historial de versiones: los editores agregan, nadie modifica, solo el dueño borra.
+    match /historial/{id} {
+      allow read: if canRead();
+      allow create: if canEdit();
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+
+    // Cualquier otra cosa: cerrado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Plano del Laboratorio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: plano del aula como hoja de planos (izquierda) + panel del curso (derecha) */
+:root{
+  --paper:#f3f6f7; --grid:#dfe7ea; --surface:#ffffff; --ink:#18323d; --muted:#5b717a;
+  --line:#c9d6db; --accent:#1f6f8b; --accent-ink:#ffffff; --chalk:#f5c84c; --chalk-ink:#3a2c00;
+  --free:#eef3f5; --danger:#b3412e; --repair:#5a63a8; --okc:#3f8f5a;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Atkinson Hyperlegible",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#101b20; --grid:#18262d; --surface:#172429; --ink:#e3eef1; --muted:#93a9b1;
+  --line:#2b3e46; --accent:#5bb3d1; --accent-ink:#06222c; --chalk:#e9bd45; --chalk-ink:#2a1f00;
+  --free:#1c2c33; --danger:#ef7d68; --repair:#8f97dc; --okc:#6cc08a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#101b20; --grid:#18262d; --surface:#172429; --ink:#e3eef1; --muted:#93a9b1;
+  --line:#2b3e46; --accent:#5bb3d1; --accent-ink:#06222c; --chalk:#e9bd45; --chalk-ink:#2a1f00;
+  --free:#1c2c33; --danger:#ef7d68; --repair:#8f97dc; --okc:#6cc08a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+[hidden]{display:none!important}
+img{max-width:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px}
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(24px,4vw,34px);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--muted);margin:2px 0 0}
+.status{font-size:13px;color:var(--muted)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:5px 8px}
+button.ghost:hover{color:var(--ink);border-color:var(--line)}
+button.danger{color:var(--danger)}
+button.danger.solid{background:var(--danger);color:var(--surface);border-color:var(--danger)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text],select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input[type=text]:focus{border-color:var(--accent);outline:none}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+
+/* cursos */
+.courses{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border-radius:999px;padding:6px 14px;background:var(--surface)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+.chip .n{font-family:var(--f-mono);font-size:12px;opacity:.7;margin-left:6px}
+.newcourse{display:flex;gap:6px}
+.newcourse input{width:150px}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+
+/* plano */
+.plan{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.planbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.board{border:2px solid var(--ink);border-radius:6px;text-align:center;padding:6px;font-family:var(--f-display);font-weight:700;letter-spacing:.12em;font-size:12px;text-transform:uppercase}
+.room{display:grid;grid-template-columns:1fr 44px 1fr;gap:10px}
+.side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.side h3{margin:0;text-align:center}
+.aisle{display:flex;align-items:center;justify-content:center;border-left:1px dashed var(--line);border-right:1px dashed var(--line)}
+.aisle span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
+.pc{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;
+  background:var(--free);border:1.5px solid var(--line);min-height:52px}
+.side.right .pc{flex-direction:row-reverse;text-align:right}
+.pc .num{flex:none;width:44px;height:34px;border-radius:6px;background:var(--ink);color:var(--paper);display:grid;place-items:center;
+  font-family:var(--f-mono);font-weight:700;font-size:14px;position:relative}
+.pc .num::after{content:"";position:absolute;bottom:-6px;left:50%;width:14px;height:4px;margin-left:-7px;background:var(--ink);border-radius:0 0 3px 3px}
+.pc .who{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .who.empty{color:var(--muted);font-style:italic}
+.pc.taken{background:var(--surface);border-color:var(--accent)}
+.pc.taken .who{font-weight:700}
+.pc.sel{box-shadow:0 0 0 3px var(--chalk);border-color:var(--chalk)}
+.pc.drop{border-style:dashed;border-color:var(--accent);background:var(--free)}
+.pc .numin{width:56px;flex:none;text-align:center;font-family:var(--f-mono);font-weight:700;padding:6px 4px}
+@media (max-width:520px){.room{grid-template-columns:1fr 22px 1fr;gap:6px}.pc{gap:6px;padding:6px}.pc .num{width:36px;font-size:12px}.pc .who{font-size:13px}}
+
+.pc .who{display:flex;flex-direction:column;white-space:normal}
+.pc .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+.pc .cnt{flex:none;font-family:var(--f-mono);font-size:11px;font-weight:700;background:var(--chalk);color:var(--chalk-ink);border-radius:999px;padding:1px 7px}
+.teacher-row{display:flex;justify-content:center;padding-top:6px;border-top:1px dashed var(--line)}
+.teacher{color:inherit;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;border:2px solid var(--ink);background:var(--surface);font-weight:700;font-family:var(--f-display)}
+.teacher .num{width:44px;height:34px;border-radius:6px;background:var(--chalk);color:var(--chalk-ink);display:grid;place-items:center;font-family:var(--f-mono);font-size:13px}
+.back{text-align:center;margin-top:-6px}
+.assign{display:flex;flex-direction:column;gap:8px;background:var(--free);border-radius:10px;padding:10px 12px}
+.assignhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.assign strong{font-family:var(--f-mono)}
+.assign select{width:100%}
+ul.here{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+ul.here li{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border-radius:8px;padding:4px 4px 4px 10px;font-weight:700}
+ul.here li span{min-width:0;overflow-wrap:anywhere}
+
+/* panel */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel h2{font-family:var(--f-display);font-size:20px;margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.panel h2 span{flex:1;min-width:0;overflow-wrap:anywhere}
+.addrow{display:flex;gap:6px}.addrow input{flex:1}
+.counts{display:flex;gap:14px;font-size:13px;color:var(--muted)}
+.counts b{color:var(--ink);font-family:var(--f-mono)}
+ul.students{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:520px;overflow:auto}
+.st{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;border:1px solid transparent}
+.st:hover{border-color:var(--line)}
+.st[draggable="true"]{cursor:grab}
+.st .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.st .seat{font-family:var(--f-mono);font-size:12px;padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700}
+.st .seat.none{background:var(--chalk);color:var(--chalk-ink)}
+.st input{flex:1}
+.confirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;background:var(--free);padding:8px;border-radius:8px}
+.empty-state{text-align:center;color:var(--muted);padding:24px 8px;display:flex;flex-direction:column;gap:6px}
+.empty-state b{color:var(--ink);font-family:var(--f-display);font-size:18px}
+.note{font-size:12px;color:var(--muted)}
+.headright{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#histBtn[aria-expanded="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hist{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.histtop{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end}
+.histtop>div{flex:1 1 320px;min-width:0}
+.histtop form{flex:1 1 300px;max-width:440px}
+.hist h2{font-family:var(--f-display);font-size:20px;margin:0}
+ul.versions{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:380px;overflow:auto;border-top:1px solid var(--line)}
+.ver{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}
+.ver time{font-family:var(--f-mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ver .vname{font-weight:700;overflow-wrap:anywhere}
+.ver .vsum{font-size:12px;color:var(--muted)}
+.ver .tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;background:var(--free);color:var(--muted);margin-left:6px;font-weight:700}
+.ver .tag.manual{background:var(--chalk);color:var(--chalk-ink)}
+.ver .acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.ver .confirm{grid-column:1/-1}
+@media (max-width:620px){.ver{grid-template-columns:minmax(0,1fr) auto}.ver time{grid-column:1/-1}}
+@media (prefers-reduced-motion:no-preference){.pc{transition:border-color .15s,box-shadow .15s,background .15s}}
+.pcbody{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.side.right .pcbody{align-items:flex-end}
+.stbadge{display:inline-block;align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.side.right .stbadge{align-self:flex-end}
+.st-falla.stbadge,.dot.st-falla{background:var(--chalk);color:var(--chalk-ink)}
+.st-rota.stbadge,.dot.st-rota{background:var(--danger);color:var(--surface)}
+.st-reparacion.stbadge,.dot.st-reparacion{background:var(--repair);color:var(--surface)}
+.dot.st-ok{background:var(--okc)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.pc.st-rota,.teacher.st-rota{border-color:var(--danger);background:repeating-linear-gradient(135deg,var(--free) 0 8px,var(--surface) 8px 16px)}
+.pc.st-rota .num{background:var(--danger)}
+.pc.st-reparacion,.teacher.st-reparacion{border-color:var(--repair);border-style:dashed}
+.pc.st-reparacion .num{background:var(--repair)}
+.pc.st-falla,.teacher.st-falla{border-color:var(--chalk)}
+.teacher.sel{box-shadow:0 0 0 3px var(--chalk)}
+.pcstatus{display:flex;flex-direction:column;gap:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:6px}
+.lg b{color:var(--ink);font-family:var(--f-mono)}
+ul.probs{list-style:none;margin:0;padding:8px 10px;display:flex;flex-direction:column;gap:4px;background:var(--free);border-radius:10px;font-size:13px}
+ul.probs li{overflow-wrap:anywhere}
+.estado{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+.warn{font-size:13px;background:var(--surface);border-left:3px solid var(--danger);padding:6px 10px;border-radius:6px}
+.st .seat.bad{background:var(--danger);color:var(--surface)}
+.backup{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--muted)}
+.backup b{color:var(--ink)}
+.backup a{color:var(--accent);font-weight:700}
+.backup button{padding:4px 10px;font-size:13px}
+.backup .berr{color:var(--danger);flex-basis:100%}
+.banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1.5px solid var(--chalk);background:var(--surface);border-radius:12px;padding:10px 14px}
+.banner b{font-family:var(--f-display)}
+.trash{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.trash ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.trash li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+.trash li:last-child{border-bottom:0}
+.trash .tname{font-weight:700;overflow-wrap:anywhere;min-width:0}
+.trash .tmeta{font-size:12px;color:var(--muted)}
+#trashBtn[aria-expanded="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;
+  display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--paper);border-radius:12px;padding:10px 12px 10px 16px;
+  max-width:calc(100% - 32px);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast button{background:var(--chalk);color:var(--chalk-ink);border-color:var(--chalk);font-weight:700}
+div.pc{cursor:default}
+.gate{min-height:100vh;display:grid;place-items:center;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.gatecard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:14px;text-align:center}
+.gatecard h1{font-size:28px}
+.gatecard p{margin:0;color:var(--muted)}
+.gatecard .primary{padding:10px 16px;font-size:16px}
+.userbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.userbar #userChip{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.userbar button{padding:4px 10px;font-size:13px}
+#adminBtn[aria-expanded="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.admin{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.admin h2{font-family:var(--f-display);font-size:20px;margin:0 0 4px}
+.admincol{display:flex;flex-direction:column;gap:10px;min-width:0}
+.admincol .note{margin:0}
+ul.users{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.users li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.uemail{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;font-weight:700}
+#addUser select{flex:none}
+
+</style>
+</head>
+<body>
+
+
+<div class="gate" id="gate"><div class="gatecard">
+  <h1>Plano del Laboratorio</h1>
+  <p id="gateMsg">Cargando…</p>
+  <button type="button" class="primary" id="loginBtn" hidden>Entrar con Google</button>
+  <button type="button" id="gateLogout" hidden>Entrar con otra cuenta</button>
+</div></div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <div>
+      <h1>Plano del Laboratorio</h1>
+      <p class="sub">10 computadoras por lado · elegí un curso y asigná cada alumno a su máquina</p>
+    </div>
+    <div class="headright">
+      <div class="status" id="status" aria-live="polite">Cargando…</div>
+      <button type="button" id="histBtn" aria-expanded="false" aria-controls="hist">Historial</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+  <div class="userbar" id="adminBar" hidden>
+    <span id="userChip"></span>
+    <button type="button" class="ghost" id="logoutBtn">Salir</button>
+    <button type="button" id="exportBtn">Descargar copia</button>
+    <button type="button" id="adminBtn" aria-expanded="false" aria-controls="admin">Usuarios e importación</button>
+  </div>
+  <section class="admin" id="admin" hidden aria-label="Administración"></section>
+
+  <section class="hist" id="hist" hidden aria-label="Historial de versiones">
+    <div class="histtop">
+      <div>
+        <h2>Historial de versiones</h2>
+        <p class="note" style="margin:2px 0 0" id="histNote">Se guarda una copia automática al empezar a trabajar y antes de borrar un curso, vaciar asientos o restaurar. Restaurar no borra nada: lo actual queda guardado como versión.</p>
+      </div>
+      <form class="addrow" id="saveVersion"><input type="text" id="versionName" placeholder="Nombre, ej. Inicio 2° cuatrimestre" aria-label="Nombre de la versión"><button class="primary" type="submit">Guardar versión</button></form>
+    </div>
+    <ul class="versions" id="histList"></ul>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:8px">
+    <div class="label">Cursos</div>
+    <div class="courses" id="courses"></div>
+    <div class="trash" id="trash" hidden></div>
+  </section>
+
+  <div class="main">
+    <section class="plan" aria-label="Plano del aula">
+      <div class="planbar">
+        <div class="label" id="planTitle">Plano</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="editNums" type="button">Editar números</button>
+          <button id="clearSeats" type="button" class="ghost">Vaciar asientos</button>
+        </div>
+      </div>
+      <div id="clearConfirm" class="confirm" hidden>
+        ¿Quitar a todos los alumnos de sus computadoras en este curso?
+        <button type="button" class="danger solid" id="clearYes">Vaciar</button>
+        <button type="button" id="clearNo">Cancelar</button>
+      </div>
+      <div class="pcstatus" id="pcStatus"></div>
+      <div class="board">Pizarrón · frente del aula</div>
+      <div class="room">
+        <div class="side left"><div class="label" style="text-align:center">Lado izquierdo</div><div class="side" id="left"></div></div>
+        <div class="aisle"><span>Pasillo</span></div>
+        <div class="side right"><div class="label" style="text-align:center">Lado derecho</div><div class="side right" id="right"></div></div>
+      </div>
+      <div class="teacher-row" id="teacherRow"></div>
+      <div class="back label">Fondo del aula</div>
+      <div class="assign" id="assign" hidden></div>
+      <p class="note" id="hint"></p>
+    </section>
+
+    <aside class="panel" id="panel"></aside>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="undoBtn">Deshacer</button></div>
+
+<script type="module">
+// =====================================================================
+//  CONFIGURACIÓN — completá estos dos datos (ver GUIA.md, pasos 4 y 5)
+// =====================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBz4efl9uytm9Kj0z9M_muQxPfBwudjGhc",
+  authDomain: "sala-informatica-8013.firebaseapp.com",
+  projectId: "sala-informatica-8013",
+  storageBucket: "sala-informatica-8013.firebasestorage.app",
+  messagingSenderId: "181302267862",
+  appId: "1:181302267862:web:d2bd5acdf7506ba3389e77"
+};
+// Correo de Google del dueño del plano (en minúsculas). Debe coincidir con firestore.rules.
+const DUENO = "pisanagaston@hotmail.com";
+// =====================================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, addDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const configOk = !String(firebaseConfig.apiKey).startsWith("PEGAR") && !DUENO.startsWith("TU_CORREO");
+const app = configOk ? initializeApp(firebaseConfig) : null;
+const auth = app ? getAuth(app) : null;
+const fs = app ? getFirestore(app) : null;
+
+// Adaptador: misma forma de uso que tenía la versión anterior del plano
+const wrapDoc = s => ({ id: s.id, exists: s.exists(), data: () => s.data(), metadata: s.metadata });
+const fsdb = {
+  doc(path) {
+    const r = doc(fs, path);
+    return {
+      set: d => setDoc(r, d),
+      get: async () => wrapDoc(await getDoc(r)),
+      delete: () => deleteDoc(r),
+      onSnapshot: (next, err) => onSnapshot(r, s => next(wrapDoc(s)), err)
+    };
+  },
+  collection(path) {
+    const c = collection(fs, path);
+    const sub = (q, next, err) => onSnapshot(q, s => next({ docs: s.docs.map(wrapDoc) }), err);
+    return {
+      add: d => addDoc(c, d),
+      onSnapshot: (next, err) => sub(c, next, err),
+      orderBy: (f, dir) => ({ limit: k => ({ onSnapshot: (next, err) => sub(query(c, orderBy(f, dir), limit(k)), next, err) }) })
+    };
+  }
+};
+
+(function(){
+  const N=10, AUTO_GAP=20*60*1000, MAX_VERS=80;
+  const uid=()=>Math.random().toString(36).slice(2,10);
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const clone=o=>JSON.parse(JSON.stringify(o));
+  const defaultPcs=()=>Array.from({length:N*2},(_,i)=>String(i+1));
+
+  // ---------- estado ----------
+  let pcs=defaultPcs(), estados={};
+  let cursos={};                 // id -> {id,nombre,creado,alumnos,asientos,borrado?,borradoEn?}
+  let current=null, selPc=null, editNums=false;
+  let editingStudent=null, confirmDelStudent=null, renamingCourse=false, confirmDelCourse=false;
+  let showTrash=false, confirmPurge=null;
+  let versiones=[], showHist=false, confirmRestore=null, confirmDelVer=null, lastAuto=0;
+  let db=null, readOnly=true, canAdmin=false, signedOut=false, loaded=false;
+
+  function normSeats(a){
+    const out={}; if(!a||typeof a!=="object")return out;
+    for(const k in a){const v=Array.isArray(a[k])?a[k].filter(x=>typeof x==="string"):(typeof a[k]==="string"?[a[k]]:[]); if(v.length) out[k]=v;}
+    return out;
+  }
+  function normCourse(id,c,i){
+    return {id,nombre:String(c&&c.nombre||"Curso"),creado:+(c&&c.creado)||(Date.now()+(i||0)),
+      alumnos:Array.isArray(c&&c.alumnos)?c.alumnos.filter(a=>a&&a.id).map(a=>({id:String(a.id),nombre:String(a.nombre||"")})):[],
+      asientos:normSeats(c&&c.asientos),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
+  }
+  function normEstados(o){const out={}; if(o&&typeof o==="object") for(const k in o){const v=o[k]; if(v&&typeof v.e==="string"&&v.e!=="ok") out[k]={e:v.e,nota:String(v.nota||""),t:+v.t||0};} return out;}
+  const normPcs=p=>Array.isArray(p)&&p.length===N*2?p.map(String):defaultPcs();
+  const visibles=()=>Object.values(cursos).filter(c=>!c.borrado).sort((a,b)=>a.creado-b.creado);
+  const papelera=()=>Object.values(cursos).filter(c=>c.borrado).sort((a,b)=>b.borradoEn-a.borradoEn);
+  const course=()=>{const c=cursos[current]; return c&&!c.borrado?c:null;};
+  const seatOf=(c,aid)=>{for(const k in c.asientos) if(c.asientos[k].includes(aid)) return +k; return null;};
+  const removeFromSeats=(c,aid)=>{for(const k in c.asientos){c.asientos[k]=c.asientos[k].filter(x=>x!==aid); if(!c.asientos[k].length) delete c.asientos[k];}};
+  const atPc=(c,i)=>c?(c.asientos[i]||[]).map(id=>c.alumnos.find(a=>a.id===id)).filter(Boolean):[];
+  const courseBody=c=>({nombre:c.nombre,creado:c.creado,alumnos:c.alumnos,asientos:c.asientos,borrado:!!c.borrado,borradoEn:c.borradoEn||0});
+  const fullState=()=>({pcs:pcs.slice(),cursos:visibles().map(c=>Object.assign({id:c.id},clone(courseBody(c))))});
+
+  // ---------- guardado (un documento por curso) ----------
+  const dirty=new Set(), inflight=new Set();
+  let flushTimer=null, flushing=false;
+  function markDirty(key){dirty.add(key); clearTimeout(flushTimer); flushTimer=setTimeout(flush,350); setStatus("Guardando…");}
+  async function flush(){
+    if(flushing)return; flushing=true;
+    while(dirty.size){
+      const key=dirty.values().next().value; dirty.delete(key); inflight.add(key);
+      try{
+        if(key==="config") await db.doc("aula/config").set({pcs,estados});
+        else{const id=key.slice(2), c=cursos[id];
+          if(c) await db.doc("cursos/"+id).set(courseBody(c)); else await db.doc("cursos/"+id).delete();}
+      }catch(e){writeFailed(e)}
+      inflight.delete(key);
+    }
+    flushing=false;
+    if(!readOnly) setStatus("Guardado");
+  }
+  function writeFailed(e){
+    const code=e&&e.code;
+    if(code==="permission-denied"||code==="unauthenticated"){
+      readOnly=true; showBanner(); render(); setStatus("Sin permiso para editar");
+    } else setStatus("No se pudo guardar ("+(e&&e.message||"error")+"). Revisá la conexión; lo que cambiaste sigue en pantalla.");
+  }
+  function setStatus(t){$("status").textContent=t}
+  const busy=key=>dirty.has(key)||inflight.has(key);
+
+  // ---------- cambios ----------
+  let undoFn=null, toastTimer=null;
+  function showUndo(msg,fn){
+    undoFn=fn; $("toastMsg").textContent=msg; $("toast").hidden=false;
+    clearTimeout(toastTimer); toastTimer=setTimeout(()=>{$("toast").hidden=true;undoFn=null},10000);
+  }
+  function autoSnap(){ if(Date.now()-lastAuto>AUTO_GAP) snapshotVersion("Copia automática al empezar a editar","auto"); }
+  function changeCourse(id,fn,undoMsg){
+    if(readOnly)return; const c=cursos[id]; if(!c)return;
+    autoSnap(); const before=clone(c);
+    fn(c); markDirty("c:"+id);
+    if(undoMsg) showUndo(undoMsg,()=>{cursos[id]=before; markDirty("c:"+id); if(!before.borrado) current=id; render();});
+    render();
+  }
+
+  // ---------- historial ----------
+  function resumen(s){
+    const al=s.cursos.reduce((n,c)=>n+c.alumnos.length,0);
+    const ub=s.cursos.reduce((n,c)=>n+c.alumnos.filter(a=>seatOf(c,a.id)!==null).length,0);
+    return `${s.cursos.length} ${s.cursos.length===1?"curso":"cursos"} · ${al} alumnos · ${ub} ubicados`;
+  }
+  async function snapshotVersion(nota,tipo){
+    if(!db||readOnly)return;
+    const s=fullState(); lastAuto=Date.now();
+    try{ await db.collection("historial").add({t:Date.now(),nota,tipo,resumen:resumen(s),estado:JSON.stringify(s)}); prune(); }
+    catch(e){writeFailed(e)}
+  }
+  async function prune(){
+    const extra=versiones.length-MAX_VERS; if(extra<=0||!canAdmin)return;
+    for(const v of versiones.filter(v=>v.tipo!=="manual").slice(-extra)){try{await db.doc("historial/"+v.id).delete()}catch(e){}}
+  }
+  const fmt=t=>{const d=new Date(t); return d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit",year:"2-digit"})+" "+d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"});};
+  async function restore(id){
+    if(readOnly)return;
+    const v=versiones.find(x=>x.id===id); if(!v)return;
+    let s; try{s=JSON.parse(v.estado)}catch(e){setStatus("Esa versión está dañada y no se puede restaurar.");return}
+    await snapshotVersion(`Antes de restaurar «${v.nota||fmt(v.t)}»`,"auto");
+    const ids=new Set();
+    (s.cursos||[]).forEach((vc,i)=>{const id=vc.id||uid(); ids.add(id);
+      const prev=cursos[id]; cursos[id]=normCourse(id,Object.assign({},vc,{creado:vc.creado||(prev&&prev.creado)||Date.now()+i,borrado:false,borradoEn:0}),i); markDirty("c:"+id);});
+    visibles().forEach(c=>{if(!ids.has(c.id)){c.borrado=true;c.borradoEn=Date.now();markDirty("c:"+c.id);}});
+    pcs=normPcs(s.pcs); markDirty("config");
+    if(!course()) current=visibles()[0]?.id||null;
+    selPc=null; confirmRestore=null; render(); setStatus("Versión restaurada");
+  }
+
+
+
+  // ---------- administración: copia, importación y usuarios ----------
+  let usuarios=[], showAdmin=false, confirmDelUser=null, importData=null, adminMsg="";
+  function exportJSON(){
+    const data={formato:"plano-laboratorio",version:1,exportado:new Date().toISOString(),pcs,estados,
+      cursos:Object.values(cursos).sort((a,b)=>a.creado-b.creado).map(c=>Object.assign({id:c.id},clone(courseBody(c))))};
+    const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
+    const a=document.createElement("a"); const d=new Date();
+    a.href=URL.createObjectURL(blob);
+    a.download=`plano-laboratorio-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    setStatus("Copia descargada");
+  }
+  function readImport(file){
+    const r=new FileReader();
+    r.onload=()=>{
+      try{const d=JSON.parse(r.result);
+        if(d.formato!=="plano-laboratorio"||!Array.isArray(d.cursos)) throw new Error("formato");
+        importData=d; adminMsg="";
+      }catch(e){importData=null; adminMsg="Ese archivo no es una copia del plano. Elegí el archivo .json que descargaste del plano o el que vino en el paquete.";}
+      renderAdmin();
+    };
+    r.readAsText(file);
+  }
+  async function doImport(){
+    const d=importData; if(!d||!canAdmin)return;
+    await snapshotVersion("Antes de importar datos","auto");
+    d.cursos.forEach((c,i)=>{const id=String(c.id||uid()); cursos[id]=normCourse(id,c,i); markDirty("c:"+id);});
+    if(Array.isArray(d.pcs)) pcs=normPcs(d.pcs);
+    if(d.estados) estados=normEstados(d.estados);
+    markDirty("config");
+    importData=null; adminMsg=`Listo: se importaron ${d.cursos.length} cursos.`;
+    if(!course()) current=visibles()[0]?.id||null;
+    render();
+  }
+  const ROLES={editor:"Editor · carga y modifica",lector:"Lector · solo mira"};
+  function renderAdmin(){
+    const bar=$("adminBar");
+    bar.hidden=!loaded; if(!loaded)return;
+    $("userChip").textContent=currentEmail+(canAdmin?" · dueño":readOnly?" · lector":" · editor");
+    bar.querySelector("#adminBtn").hidden=!canAdmin;
+    bar.querySelector("#adminBtn").setAttribute("aria-expanded",String(showAdmin));
+    bar.querySelector("#exportBtn").hidden=readOnly;
+    const a=$("admin"); a.hidden=!(canAdmin&&showAdmin); if(a.hidden)return;
+    a.innerHTML=`<div class="admincol">
+        <h2>Usuarios</h2>
+        <p class="note">Solo entran los correos de Google que agregues acá. Vos, como dueño, entrás siempre.</p>
+        <form class="addrow" id="addUser"><input type="text" id="newUserEmail" placeholder="correo@gmail.com" aria-label="Correo de Google" autocomplete="off">
+          <select id="newUserRol" aria-label="Permiso"><option value="editor">Editor</option><option value="lector">Lector</option></select>
+          <button class="primary" type="submit">Agregar</button></form>
+        <ul class="users">${usuarios.length?usuarios.map(u=>`<li>
+            <span class="uemail">${esc(u.id)}</span>
+            <select data-rol="${esc(u.id)}" aria-label="Permiso de ${esc(u.id)}">${Object.keys(ROLES).map(r=>`<option value="${r}" ${u.rol===r?"selected":""}>${ROLES[r]}</option>`).join("")}</select>
+            <button type="button" class="ghost danger" data-deluser="${esc(u.id)}" aria-label="Quitar acceso">✕</button>
+            ${confirmDelUser===u.id?`<div class="confirm" style="flex-basis:100%">¿Quitarle el acceso a ${esc(u.id)}?
+              <button type="button" class="danger solid" data-deluseryes="${esc(u.id)}">Quitar acceso</button><button type="button" data-delusernno="1">Cancelar</button></div>`:""}
+          </li>`).join(""):`<li class="note">Todavía no agregaste a nadie.</li>`}</ul>
+      </div>
+      <div class="admincol">
+        <h2>Importar datos</h2>
+        <p class="note">Cargá un archivo de copia (.json) del plano. Los cursos con el mismo identificador se reemplazan y los demás se suman. Antes se guarda una versión en el historial.</p>
+        <input type="file" id="importFile" accept=".json,application/json" aria-label="Archivo de copia">
+        ${importData?`<div class="confirm">¿Importar ${importData.cursos.length} cursos con ${importData.cursos.reduce((n,c)=>n+(c.alumnos||[]).length,0)} alumnos${importData.exportado?` (copia del ${esc(String(importData.exportado).slice(0,16).replace("T"," "))})`:""}?
+          <button type="button" class="primary" id="importYes">Importar</button><button type="button" id="importNo">Cancelar</button></div>`:""}
+        ${adminMsg?`<p class="note" style="color:var(--ink)">${esc(adminMsg)}</p>`:""}
+      </div>`;
+  }
+  function listenUsers(){
+    fsdb.collection("usuarios").onSnapshot(q=>{
+      usuarios=q.docs.filter(d=>d.exists).map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>a.id.localeCompare(b.id));
+      const a=document.activeElement; if(!(a&&a.closest&&a.closest("#admin")&&a.matches("input"))) renderAdmin();
+    },()=>{});
+  }
+  document.addEventListener("click",e=>{
+    const t=e.target.closest("button"); if(!t)return;
+    if(t.id==="exportBtn"){exportJSON();return}
+    if(t.id==="adminBtn"){showAdmin=!showAdmin;renderAdmin();return}
+    if(t.id==="logoutBtn"||t.id==="gateLogout"){signOut(auth).finally(()=>location.reload());return}
+    if(!canAdmin)return;
+    if(t.dataset.deluser){confirmDelUser=t.dataset.deluser;renderAdmin();return}
+    if(t.dataset.delusernno){confirmDelUser=null;renderAdmin();return}
+    if(t.dataset.deluseryes){const id=t.dataset.deluseryes; confirmDelUser=null; fsdb.doc("usuarios/"+id).delete().catch(writeFailed); return}
+    if(t.id==="importYes"){doImport();return}
+    if(t.id==="importNo"){importData=null;renderAdmin();return}
+  });
+  document.addEventListener("submit",e=>{
+    if(e.target.id!=="addUser")return; e.preventDefault(); if(!canAdmin)return;
+    const em=$("newUserEmail").value.trim().toLowerCase(); const rol=$("newUserRol").value;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){adminMsg="Ese correo no parece válido."; renderAdmin(); return}
+    fsdb.doc("usuarios/"+em).set({rol,agregado:Date.now()}).then(()=>{adminMsg="";$("newUserEmail")&&($("newUserEmail").value="");}).catch(writeFailed);
+  });
+  document.addEventListener("change",e=>{
+    if(!canAdmin)return;
+    if(e.target.id==="importFile"&&e.target.files[0]) readImport(e.target.files[0]);
+    if(e.target.dataset&&e.target.dataset.rol){const id=e.target.dataset.rol; const u=usuarios.find(x=>x.id===id);
+      fsdb.doc("usuarios/"+id).set({rol:e.target.value,agregado:(u&&u.agregado)||Date.now()}).catch(writeFailed);}
+  });
+
+
+  // ---------- render ----------
+  function render(){renderCourses();renderTrash();renderPlan();renderPanel();renderHist();renderAdmin();}
+  function showBanner(){
+    const b=$("banner");
+    if(signedOut){b.innerHTML=`<b>Entrá con tu cuenta de Claude</b><span>Para ver y editar el plano compartido tenés que abrir esta página con la sesión iniciada.</span>`;b.hidden=false;}
+    else if(readOnly&&loaded){b.innerHTML=`<b>Modo lectura</b><span>Podés ver el plano pero no modificarlo. Pedile al responsable del plano permiso de edición.</span>`;b.hidden=false;}
+    else b.hidden=true;
+  }
+
+  function renderCourses(){
+    const box=$("courses"), tr=papelera().length;
+    box.innerHTML=visibles().map(c=>`<button type="button" class="chip" data-course="${c.id}" aria-pressed="${c.id===current}">${esc(c.nombre)}<span class="n">${c.alumnos.length}</span></button>`).join("")+
+      (readOnly?"":`<form class="newcourse" id="newCourse"><input type="text" id="newCourseName" placeholder="Nuevo curso, ej. 3° B" aria-label="Nombre del nuevo curso"><button class="primary" type="submit">Crear curso</button></form>`)+
+      (tr?`<button type="button" class="ghost" id="trashBtn" aria-expanded="${showTrash}">Papelera (${tr})</button>`:"");
+  }
+  function renderTrash(){
+    const t=$("trash"), list=papelera();
+    if(!showTrash||!list.length){t.hidden=true;return}
+    t.hidden=false;
+    t.innerHTML=`<div><div class="label">Papelera de cursos</div><p class="note" style="margin:2px 0 0">Los cursos borrados quedan acá con todos sus alumnos y asientos hasta que alguien los recupere.${canAdmin?" Solo vos, como dueño del plano, podés borrarlos para siempre.":" Solo el dueño del plano puede borrarlos para siempre."}</p></div>
+      <ul>${list.map(c=>`<li><div style="min-width:0"><div class="tname">${esc(c.nombre)}</div><div class="tmeta">${c.alumnos.length} alumnos · borrado el ${fmt(c.borradoEn||Date.now())}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${readOnly?"":`<button type="button" class="primary" data-recover="${c.id}">Recuperar</button>`}
+        ${canAdmin&&!readOnly?`<button type="button" class="ghost danger" data-purge="${c.id}">Borrar para siempre</button>`:""}</div>
+        ${confirmPurge===c.id?`<div class="confirm" style="flex-basis:100%">¿Borrar «${esc(c.nombre)}» para siempre? Solo se podrá recuperar desde el historial.
+          <button type="button" class="danger solid" data-purgeyes="${c.id}">Borrar para siempre</button><button type="button" data-purgeno="1">Cancelar</button></div>`:""}</li>`).join("")}</ul>`;
+  }
+
+  const ESTADOS={ok:"Funciona",falla:"Con fallas",rota:"No funciona",reparacion:"En reparación"};
+  const est=k=>(estados[k]&&ESTADOS[estados[k].e])?estados[k]:{e:"ok",nota:""};
+  const pcName=k=>k==="doc"?"Docente":pcs[k];
+  function badge(k){const x=est(k); return x.e==="ok"?"":`<span class="stbadge st-${x.e}" title="${esc(ESTADOS[x.e]+(x.nota?": "+x.nota:""))}">${ESTADOS[x.e]}</span>`;}
+  function pcHTML(i){
+    const c=course(); const als=atPc(c,i); const x=est(i);
+    const who=als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
+    const cnt=als.length>1?`<span class="cnt">${als.length}</span>`:"";
+    const cls=`pc ${als.length?"taken":""} st-${x.e}`;
+    const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}</span>${cnt}`;
+    if(editNums&&!readOnly) return `<div class="${cls}"><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
+    if(readOnly) return `<div class="${cls}">${body}</div>`;
+    return `<button type="button" class="${cls} ${selPc===i?"sel":""}" data-pc="${i}" aria-label="Computadora ${esc(pcs[i])}, ${ESTADOS[x.e]}, ${als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
+  }
+  function teacherHTML(){
+    const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}</span>`;
+    return readOnly?`<div class="teacher st-${x.e}">${inner}</div>`:`<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
+  }
+  function renderStatus(){
+    const keys=Array.from({length:N*2},(_,i)=>i).concat(["doc"]);
+    const cnt={ok:0,falla:0,rota:0,reparacion:0}; keys.forEach(k=>cnt[est(k).e]++);
+    const probs=keys.filter(k=>est(k).e!=="ok");
+    $("pcStatus").innerHTML=`<div class="legend">${Object.keys(ESTADOS).map(e=>`<span class="lg"><i class="dot st-${e}"></i>${ESTADOS[e]} <b>${cnt[e]}</b></span>`).join("")}</div>
+      ${probs.length?`<ul class="probs">${probs.map(k=>{const x=est(k); return `<li><span class="stbadge st-${x.e}">${ESTADOS[x.e]}</span> <b>PC ${esc(pcName(k))}</b>${x.nota?` · ${esc(x.nota)}`:""}${x.t?` <span class="note">(${fmt(x.t)})</span>`:""}</li>`}).join("")}</ul>`:""}`;
+  }
+  function estadoHTML(k){
+    const x=est(k);
+    return `<div class="estado"><div class="label">Estado de la computadora</div>
+      <div class="seg" role="group" aria-label="Estado">${Object.keys(ESTADOS).map(e=>`<button type="button" data-estado="${e}" aria-pressed="${x.e===e}"><i class="dot st-${e}"></i>${ESTADOS[e]}</button>`).join("")}</div>
+      <input type="text" id="estadoNota" maxlength="140" value="${esc(x.nota||"")}" placeholder="Qué le pasa, ej. no anda el mouse" aria-label="Detalle del estado"></div>`;
+  }
+  function renderPlan(){
+    $("left").innerHTML=Array.from({length:N},(_,i)=>pcHTML(i)).join("");
+    $("right").innerHTML=Array.from({length:N},(_,i)=>pcHTML(N+i)).join("");
+    $("teacherRow").innerHTML=teacherHTML();
+    renderStatus();
+    const c=course();
+    $("editNums").hidden=readOnly;
+    $("editNums").textContent=editNums?"Listo":"Editar números";
+    $("editNums").classList.toggle("primary",editNums);
+    $("planTitle").textContent=c?"Plano · "+c.nombre:"Plano";
+    $("clearSeats").hidden=readOnly||!c||editNums;
+    $("hint").textContent=readOnly?"":editNums?"Escribí el número o etiqueta que tiene pegada cada computadora. Se usa en todos los cursos.":
+      c?"Tocá una computadora para sumarle alumnos (pueden ser varios por PC) o cambiar su estado. También podés arrastrar un nombre de la lista sobre ella.":"Tocá una computadora para cambiar su estado, o creá un curso para ubicar alumnos.";
+    const as=$("assign");
+    if(selPc!==null&&!editNums&&!readOnly){
+      const head=`<div class="assignhead"><span>PC <strong>${esc(pcName(selPc))}</strong></span><button type="button" class="ghost" id="assignClose">Cerrar</button></div>`;
+      let seats="";
+      if(c&&selPc!=="doc"){
+        const here=atPc(c,selPc);
+        const opts=c.alumnos.filter(a=>!here.includes(a)).sort((a,b)=>{const sa=seatOf(c,a.id)!==null, sb=seatOf(c,b.id)!==null; return sa-sb||a.nombre.localeCompare(b.nombre,"es")}).map(a=>{
+          const s=seatOf(c,a.id); const tag=s!==null?` (ahora en PC ${pcs[s]})`:"";
+          return `<option value="${a.id}">${esc(a.nombre)}${esc(tag)}</option>`}).join("");
+        const warn=est(selPc).e==="rota"||est(selPc).e==="reparacion"?`<div class="warn">Esta computadora figura como «${ESTADOS[est(selPc).e]}». Conviene ubicar a los alumnos en otra.</div>`:"";
+        seats=`<div class="label">Alumnos de ${esc(c.nombre)} · ${here.length||"ninguno"}</div>${warn}
+          ${here.length?`<ul class="here">${here.map(a=>`<li><span>${esc(a.nombre)}</span><button type="button" class="ghost danger" data-unseat="${a.id}">Quitar de esta PC</button></li>`).join("")}</ul>`:""}
+          ${opts?`<select id="assignSel" aria-label="Sumar alumno a esta computadora"><option value="">+ Sumar alumno a esta PC…</option>${opts}</select>`:`<span class="note">Todos los alumnos del curso ya están en esta PC.</span>`}`;
+      }
+      as.innerHTML=head+seats+estadoHTML(selPc);
+      as.hidden=false;
+    } else as.hidden=true;
+  }
+  function renderPanel(){
+    const p=$("panel"); const c=course();
+    if(!c){
+      const msg=!loaded?["Cargando…",""]:signedOut?["Sin sesión","Iniciá sesión en Claude para ver los cursos."]:
+        visibles().length?["Elegí un curso","Tocá uno de los cursos de arriba para ver sus alumnos."]:
+        readOnly?["Todavía no hay cursos","Cuando alguien con permiso cree uno, va a aparecer acá."]:["Todavía no hay cursos","Escribí el nombre arriba (por ejemplo «1° A») y tocá Crear curso."];
+      p.innerHTML=`<div class="empty-state"><b>${msg[0]}</b><span>${msg[1]}</span></div>`; return;
+    }
+    const sentados=c.alumnos.filter(a=>seatOf(c,a.id)!==null).length;
+    const list=c.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
+    let head;
+    if(readOnly) head=`<h2><span>${esc(c.nombre)}</span></h2>`;
+    else if(renamingCourse) head=`<form id="renameCourse" class="addrow"><input type="text" id="courseNameIn" value="${esc(c.nombre)}" aria-label="Nombre del curso"><button class="primary" type="submit">Guardar</button></form>`;
+    else head=`<h2><span>${esc(c.nombre)}</span><button type="button" class="ghost" id="renameBtn">Renombrar</button><button type="button" class="ghost danger" id="delCourseBtn">Borrar</button></h2>`;
+    if(confirmDelCourse&&!readOnly) head+=`<div class="confirm">¿Mandar «${esc(c.nombre)}» a la papelera? Se puede recuperar después.
+      <button type="button" class="danger solid" id="delCourseYes">Mandar a la papelera</button><button type="button" id="delCourseNo">Cancelar</button></div>`;
+    p.innerHTML=head+(readOnly?"":`
+      <form class="addrow" id="addStudent"><input type="text" id="newStudent" placeholder="Nombre y apellido" aria-label="Nuevo alumno"><button class="primary" type="submit">Añadir</button></form>
+      <p class="note" style="margin:-6px 0 0">Podés pegar varios nombres, uno por línea o separados por coma.</p>`)+`
+      <div class="counts"><span><b>${c.alumnos.length}</b> alumnos</span><span><b>${sentados}</b> ubicados</span><span><b>${c.alumnos.length-sentados}</b> sin PC</span></div>
+      <ul class="students">${list.length?list.map(a=>studentHTML(c,a)).join(""):`<li class="empty-state"><span>Sin alumnos todavía.${readOnly?"":" Añadí el primero arriba."}</span></li>`}</ul>`;
+  }
+  function studentHTML(c,a){
+    const s=seatOf(c,a.id);
+    const bad=s!==null&&(est(s).e==="rota"||est(s).e==="reparacion");
+    const seat=`<span class="seat ${s===null?"none":""} ${bad?"bad":""}" ${bad?`title="La PC ${esc(pcs[s])} no funciona"`:""}>${s===null?"sin PC":"PC "+esc(pcs[s])}${bad?" ⚠":""}</span>`;
+    if(readOnly) return `<li class="st">${seat}<span class="name">${esc(a.nombre)}</span></li>`;
+    if(editingStudent===a.id) return `<li><form class="st" data-editform="${a.id}"><input type="text" id="edit-${a.id}" value="${esc(a.nombre)}" aria-label="Nombre del alumno"><button class="primary" type="submit">OK</button></form></li>`;
+    if(confirmDelStudent===a.id) return `<li class="confirm">¿Borrar a ${esc(a.nombre)}? <button type="button" class="danger solid" data-delyes="${a.id}">Borrar</button><button type="button" data-delno="1">Cancelar</button></li>`;
+    return `<li class="st" draggable="true" data-drag="${a.id}">${seat}
+      <span class="name">${esc(a.nombre)}</span>
+      <button type="button" class="ghost" data-edit="${a.id}" aria-label="Modificar ${esc(a.nombre)}">Editar</button>
+      <button type="button" class="ghost danger" data-del="${a.id}" aria-label="Borrar ${esc(a.nombre)}">✕</button></li>`;
+  }
+
+  function renderHist(){
+    $("histBtn").textContent="Historial"+(versiones.length?` (${versiones.length})`:"");
+    $("histBtn").setAttribute("aria-expanded",String(showHist));
+    $("hist").hidden=!showHist;
+    $("saveVersion").hidden=readOnly;
+    if(!showHist)return;
+    $("histList").innerHTML=versiones.length?versiones.map(v=>`<li class="ver">
+        <time>${fmt(v.t)}</time>
+        <div><span class="vname">${esc(v.nota||"Versión")}</span><span class="tag ${v.tipo==="manual"?"manual":""}">${v.tipo==="manual"?"guardada":"automática"}</span><div class="vsum">${esc(v.resumen||"")}</div></div>
+        <div class="acts">${readOnly?"":`<button type="button" data-restore="${v.id}">Restaurar</button>`}${canAdmin&&!readOnly?`<button type="button" class="ghost danger" data-delver="${v.id}" aria-label="Borrar versión">✕</button>`:""}</div>
+        ${confirmRestore===v.id?`<div class="confirm">¿Volver el plano a como estaba el ${fmt(v.t)}? Lo actual queda guardado en el historial.
+          <button type="button" class="primary" data-restoreyes="${v.id}">Restaurar</button><button type="button" data-histcancel="1">Cancelar</button></div>`:""}
+        ${confirmDelVer===v.id?`<div class="confirm">¿Borrar esta versión del historial? No se puede deshacer.
+          <button type="button" class="danger solid" data-delveryes="${v.id}">Borrar versión</button><button type="button" data-histcancel="1">Cancelar</button></div>`:""}
+      </li>`).join(""):`<li class="empty-state"><span>Todavía no hay versiones.${readOnly?"":" Guardá la primera con un nombre, o se creará una sola cuando hagas cambios."}</span></li>`;
+  }
+
+  // ---------- acciones ----------
+  function assign(pc,aid){ if(!aid)return; changeCourse(current,c=>{removeFromSeats(c,aid);(c.asientos[pc]=c.asientos[pc]||[]).push(aid);}); }
+
+  document.addEventListener("click",e=>{
+    const t=e.target.closest("button"); if(!t)return;
+    if(t.id==="undoBtn"){const f=undoFn; undoFn=null; $("toast").hidden=true; if(f){autoSnap();f();} return}
+    if(t.dataset.course){current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=false;
+      try{localStorage.setItem("aula-curso",current)}catch(_){} render();return;}
+    if(t.id==="histBtn"){showHist=!showHist;confirmRestore=confirmDelVer=null;renderHist();return}
+    if(t.dataset.restore){confirmRestore=t.dataset.restore;confirmDelVer=null;renderHist();return}
+    if(t.dataset.delver){confirmDelVer=t.dataset.delver;confirmRestore=null;renderHist();return}
+    if(t.dataset.histcancel){confirmRestore=confirmDelVer=null;renderHist();return}
+    if(t.dataset.restoreyes){restore(t.dataset.restoreyes);return}
+    if(t.dataset.delveryes){confirmDelVer=null;db.doc("historial/"+t.dataset.delveryes).delete().catch(writeFailed);return}
+    if(t.id==="trashBtn"){showTrash=!showTrash;confirmPurge=null;render();return}
+    if(t.dataset.recover){const id=t.dataset.recover; changeCourse(id,c=>{c.borrado=false;c.borradoEn=0;}); current=id; if(!papelera().length) showTrash=false; render(); setStatus("Curso recuperado"); return}
+    if(t.dataset.purge){confirmPurge=t.dataset.purge;renderTrash();return}
+    if(t.dataset.purgeno){confirmPurge=null;renderTrash();return}
+    if(t.dataset.purgeyes){const id=t.dataset.purgeyes, c=cursos[id];
+      // guarda el curso en el historial antes de borrarlo del todo
+      const s={pcs:pcs.slice(),cursos:visibles().concat([c]).map(x=>Object.assign({id:x.id},clone(courseBody(x)),{borrado:false}))};
+      db.collection("historial").add({t:Date.now(),nota:`Antes de borrar para siempre «${c.nombre}»`,tipo:"auto",resumen:resumen(s),estado:JSON.stringify(s)}).catch(()=>{});
+      delete cursos[id]; markDirty("c:"+id); confirmPurge=null; if(!papelera().length) showTrash=false; render(); return}
+    if(readOnly)return;
+    if(t.dataset.estado){const k=selPc; if(k===null)return; const prev=est(k); const e=t.dataset.estado; if(e==='ok') delete estados[k]; else estados[k]={e,nota:prev.nota||'',t:Date.now()}; markDirty('config'); renderPlan(); renderPanel(); return;}
+    if(t.dataset.pc!==undefined){const i=t.dataset.pc==='doc'?'doc':+t.dataset.pc; selPc=selPc===i?null:i; renderPlan(); if(selPc!==null){const s=$("assignSel"); s&&s.focus();} return;}
+    if(t.id==="assignClose"){selPc=null;renderPlan();return}
+    if(t.id==="editNums"){editNums=!editNums;selPc=null;renderPlan();return}
+    if(t.id==="clearSeats"){$("clearConfirm").hidden=false;return}
+    if(t.id==="clearNo"){$("clearConfirm").hidden=true;return}
+    if(t.id==="clearYes"){const c=course(); $("clearConfirm").hidden=true; if(!c)return;
+      snapshotVersion(`Antes de vaciar asientos de ${c.nombre}`,"auto");
+      changeCourse(c.id,x=>{x.asientos={};},`Asientos de ${c.nombre} vaciados`); return}
+    if(t.id==="renameBtn"){renamingCourse=true;renderPanel();const i=$("courseNameIn");i.focus();i.select();return}
+    if(t.id==="delCourseBtn"){confirmDelCourse=true;renderPanel();return}
+    if(t.id==="delCourseNo"){confirmDelCourse=false;renderPanel();return}
+    if(t.id==="delCourseYes"){const c=course(); confirmDelCourse=false; selPc=null;
+      snapshotVersion(`Antes de borrar el curso ${c.nombre}`,"auto");
+      changeCourse(c.id,x=>{x.borrado=true;x.borradoEn=Date.now();},`«${c.nombre}» se mandó a la papelera`);
+      current=visibles()[0]?.id||null; render(); return}
+    if(t.dataset.edit){editingStudent=t.dataset.edit;confirmDelStudent=null;renderPanel();const i=$("edit-"+editingStudent);i.focus();i.select();return}
+    if(t.dataset.del){confirmDelStudent=t.dataset.del;editingStudent=null;renderPanel();return}
+    if(t.dataset.delno){confirmDelStudent=null;renderPanel();return}
+    if(t.dataset.delyes){const id=t.dataset.delyes; const a=course().alumnos.find(x=>x.id===id); confirmDelStudent=null;
+      changeCourse(current,c=>{c.alumnos=c.alumnos.filter(x=>x.id!==id);removeFromSeats(c,id);},`${a?a.nombre:"Alumno"} borrado`); return}
+    if(t.dataset.unseat){const id=t.dataset.unseat; changeCourse(current,c=>removeFromSeats(c,id)); return}
+  });
+
+  document.addEventListener("submit",e=>{
+    e.preventDefault(); if(readOnly)return; const f=e.target;
+    if(f.id==="saveVersion"){const n=$("versionName").value.trim()||"Versión guardada"; snapshotVersion(n,"manual"); $("versionName").value=""; setStatus("Versión guardada"); return;}
+    if(f.id==="newCourse"){const v=$("newCourseName").value.trim(); if(!v)return;
+      autoSnap(); const id=uid(); cursos[id]={id,nombre:v,creado:Date.now(),alumnos:[],asientos:{},borrado:false,borradoEn:0};
+      markDirty("c:"+id); current=id; selPc=null; render(); $("newStudent")&&$("newStudent").focus(); return;}
+    if(f.id==="addStudent"){const names=$("newStudent").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean); if(!names.length)return;
+      changeCourse(current,c=>names.forEach(n=>c.alumnos.push({id:uid(),nombre:n}))); $("newStudent").focus(); return;}
+    if(f.id==="renameCourse"){const v=$("courseNameIn").value.trim(); renamingCourse=false; if(v) changeCourse(current,c=>{c.nombre=v}); else render(); return;}
+    if(f.dataset.editform){const id=f.dataset.editform; const v=$("edit-"+id).value.trim(); editingStudent=null;
+      if(v) changeCourse(current,c=>{const a=c.alumnos.find(x=>x.id===id); if(a)a.nombre=v;}); else render(); return;}
+  });
+
+  document.addEventListener("change",e=>{
+    if(e.target.id==="estadoNota"&&selPc!==null&&!readOnly){const k=selPc, v=e.target.value.trim(); const x=est(k);
+      if(x.e==="ok"){ if(v){estados[k]={e:"falla",nota:v,t:Date.now()};} } else estados[k]=Object.assign({},x,{nota:v,t:Date.now()});
+      markDirty("config"); renderPlan(); renderPanel(); return;}
+    if(e.target.id==="assignSel"&&e.target.value){assign(selPc,e.target.value); const s=$("assignSel"); s&&s.focus();}
+  });
+  document.addEventListener("input",e=>{
+    const i=e.target.dataset&&e.target.dataset.pcnum; if(i===undefined||readOnly)return;
+    autoSnap(); pcs[+i]=e.target.value.trim()||String(+i+1); markDirty("config");
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){selPc=null;editingStudent=null;confirmDelStudent=null;renamingCourse=false;confirmDelCourse=false;confirmPurge=null;render();}
+  });
+  document.addEventListener("paste",e=>{
+    if(e.target.id!=="newStudent")return;
+    const txt=(e.clipboardData||window.clipboardData).getData("text");
+    if(txt.includes("\n")){e.preventDefault(); e.target.value=(e.target.value?e.target.value+",":"")+txt.split(/\r?\n/).join(",");}
+  });
+
+  let dragId=null;
+  document.addEventListener("dragstart",e=>{const li=e.target.closest&&e.target.closest("[data-drag]"); if(!li||readOnly)return; dragId=li.dataset.drag; e.dataTransfer.setData("text/plain",dragId); e.dataTransfer.effectAllowed="move";});
+  document.addEventListener("dragover",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId){e.preventDefault(); pc.classList.add("drop");}});
+  document.addEventListener("dragleave",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc)pc.classList.remove("drop");});
+  document.addEventListener("drop",e=>{const pc=e.target.closest&&e.target.closest("[data-pc]"); if(pc&&dragId){e.preventDefault(); assign(+pc.dataset.pc,dragId);} dragId=null;});
+  document.addEventListener("dragend",()=>{dragId=null;document.querySelectorAll(".drop").forEach(x=>x.classList.remove("drop"));});
+
+  // ---------- datos remotos ----------
+  let pending=false;
+  function remoteRender(){
+    let pref=null; try{pref=localStorage.getItem("aula-curso")}catch(_){}
+    if(!course()) current=(cursos[pref]&&!cursos[pref].borrado?pref:visibles()[0]?.id)||null;
+    const a=document.activeElement;
+    if(a&&a.matches&&a.matches("input,select")&&a.closest(".wrap")){pending=true;renderHist();return;}
+    render();
+  }
+  document.addEventListener("focusout",()=>{setTimeout(()=>{const a=document.activeElement; if(pending&&!(a&&a.matches&&a.matches("input,select"))){pending=false;render();}},0)});
+
+  // ---------- inicio de sesión y arranque ----------
+  let currentEmail="", started=false;
+  function showGate(kind,email){
+    $("app").hidden=true; $("gate").hidden=false;
+    const msg=$("gateMsg"), login=$("loginBtn"), out=$("gateLogout");
+    login.hidden=kind!=="login"; out.hidden=kind!=="noaccess";
+    if(kind==="config") msg.innerHTML="Falta completar la configuración de Firebase y el correo del dueño en <b>index.html</b> (pasos 4 y 5 de la guía).";
+    else if(kind==="login") msg.textContent="Entrá con tu cuenta de Google para ver el plano.";
+    else if(kind==="noaccess") msg.innerHTML=`La cuenta <b>${esc(email)}</b> no tiene acceso a este plano. Pedile al responsable que te agregue con ese correo, o entrá con otra cuenta.`;
+    else if(kind==="error") msg.textContent=email;
+  }
+  function hideGate(){$("gate").hidden=true; $("app").hidden=false;}
+  document.addEventListener("click",e=>{
+    const t=e.target.closest("button"); if(!t||t.id!=="loginBtn")return;
+    const p=new GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"});
+    signInWithPopup(auth,p).catch(err=>{
+      if(err&&(err.code==="auth/popup-blocked"||err.code==="auth/operation-not-supported-in-this-environment")) signInWithRedirect(auth,p);
+      else if(err&&err.code!=="auth/popup-closed-by-user"&&err.code!=="auth/cancelled-popup-request") showGate("error","No se pudo iniciar sesión ("+(err.code||err.message)+"). Revisá el paso 6 de la guía (dominios autorizados).");
+    });
+  });
+
+  function startData(){
+    if(started)return; started=true; db=fsdb;
+    let gotConfig=false, gotCourses=false;
+    const ready=()=>{if(gotConfig&&gotCourses&&!loaded){loaded=true;showBanner();setStatus(readOnly?"Modo lectura":"Guardado");remoteRender();renderAdmin();}};
+    const lost=e=>setStatus(e&&e.code==="permission-denied"?"Tu cuenta no tiene permiso para ver estos datos.":"Se perdió la conexión con los datos. Recargá la página.");
+    db.doc("aula/config").onSnapshot(snap=>{
+      gotConfig=true;
+      if(!snap.exists){ if(canAdmin) db.doc("aula/config").set({pcs,estados}).catch(writeFailed); }
+      else if(!busy("config")){const d=snap.data(); pcs=normPcs(d.pcs); estados=normEstados(d.estados);}
+      if(loaded) remoteRender(); else ready();
+    },lost);
+    db.collection("cursos").onSnapshot(q=>{
+      gotCourses=true;
+      const seen=new Set();
+      q.docs.forEach((d,i)=>{ if(!d.exists)return; seen.add(d.id); if(!busy("c:"+d.id)) cursos[d.id]=normCourse(d.id,d.data(),i); });
+      for(const id in cursos) if(!seen.has(id)&&!busy("c:"+id)) delete cursos[id];
+      if(loaded) remoteRender(); else ready();
+    },lost);
+    db.collection("historial").orderBy("t","desc").limit(200).onSnapshot(q=>{
+      versiones=q.docs.filter(d=>d.exists).map(d=>Object.assign({id:d.id},d.data()));
+      const last=versiones.find(v=>v.tipo!=="manual"); if(last) lastAuto=Math.max(lastAuto,last.t);
+      renderHist();
+    },()=>{});
+    if(canAdmin) listenUsers();
+  }
+
+  render();
+  if(!configOk){ showGate("config"); return; }
+  setStatus("Conectando…");
+  onAuthStateChanged(auth, async u=>{
+    if(!u){ showGate("login"); return; }
+    const email=(u.email||"").toLowerCase(); currentEmail=email;
+    let rol=null;
+    if(email===DUENO.toLowerCase()) rol="dueno";
+    else { try{const s=await getDoc(doc(fs,"usuarios",email)); if(s.exists()) rol=s.data().rol;}catch(e){} }
+    if(!["dueno","editor","lector"].includes(rol)){ showGate("noaccess",email); return; }
+    canAdmin=rol==="dueno"; readOnly=rol==="lector";
+    hideGate(); renderAdmin(); startData();
+  });
+})();
+</script>
+
+</body>
+</html>
