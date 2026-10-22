@@ -6,10 +6,15 @@ Tiempo estimado: 20 a 30 minutos. Todo se hace desde una computadora (Windows, M
 
 | Archivo | Para qué sirve |
 |---|---|
-| `public/index.html` | La aplicación (el plano). |
+| `public/index.html` | La estructura de la página. |
+| `public/estilos.css` | Colores, tipografía y diseño. |
+| `public/config.js` | La configuración de Firebase, el correo del dueño y la dirección de la planilla. **Es el único archivo que tenés que completar.** |
+| `public/firebase.js` | La conexión con Firebase, el inicio de sesión y los permisos. |
+| `public/app.js` | La lógica del plano: salas, cursos, materias, alumnos, PC e historial. |
 | `firestore.rules` | Las reglas de seguridad: quién puede ver y quién puede editar. |
 | `firebase.json` | Configuración para publicar. |
 | `datos-plano.json` | Tus cursos, alumnos y estados de PC actuales, listos para importar. |
+| `apps-script/Codigo.gs` | El código que copia todo a la planilla de Google (paso 9). |
 
 ## 1. Crear el proyecto
 
@@ -37,10 +42,10 @@ Tiempo estimado: 20 a 30 minutos. Todo se hace desde una computadora (Windows, M
 2. Abajo, en **Tus apps**, tocá el ícono **</>** (Web).
 3. Apodo: `Plano`. No hace falta marcar "Firebase Hosting". Tocá **Registrar app**.
 4. Te muestra un bloque que empieza con `const firebaseConfig = {`. Copiá los valores.
-5. Abrí `public/index.html` con un editor de texto (Bloc de notas sirve, mejor si es VS Code) y, cerca del principio, reemplazá cada `PEGAR_AQUI` por el valor correspondiente:
+5. Abrí `public/config.js` con un editor de texto (Bloc de notas sirve, mejor si es VS Code) y reemplazá cada `PEGAR_AQUI` por el valor correspondiente:
 
 ```js
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIza...",
   authDomain: "plano-laboratorio.firebaseapp.com",
   projectId: "plano-laboratorio",
@@ -56,8 +61,8 @@ Estos datos no son secretos: identifican tu proyecto, y la seguridad la dan las 
 
 Tu correo de Google tiene que estar en **dos lugares**, escrito igual y en minúsculas:
 
-1. En `public/index.html`, debajo de la configuración:
-   `const DUENO = "tu.correo@gmail.com";`
+1. En `public/config.js`, debajo de la configuración:
+   `export const DUENO = "tu.correo@gmail.com";`
 2. En `firestore.rules`, en la línea:
    `return signedIn() && myEmail() == 'tu.correo@gmail.com';`
 
@@ -94,23 +99,55 @@ firebase deploy
 
 5. Al terminar te muestra la dirección del plano, algo como `https://plano-laboratorio.web.app`. Esa es la dirección para vos y los docentes.
 
-## 7. Primer ingreso e importación de datos
+## 7. Primer ingreso y salas
 
 1. Abrí la dirección del plano y tocá **Entrar con Google** con tu cuenta.
-2. Tocá **Usuarios e importación**.
-3. En **Importar datos**, elegí el archivo `datos-plano.json` de esta carpeta y confirmá.
-4. Listo: aparecen tus cursos, alumnos, números y estados de las PC.
+2. La primera vez que entrás como dueño, el plano crea la sala **Sala Informática 8013** y le pasa los cursos, las computadoras, el historial y los usuarios que ya tenías. Los datos viejos no se borran: quedan guardados aparte, como respaldo.
+3. Si empezás de cero, tocá **Salas y usuarios**, elegí la sala y, en **Importar datos**, cargá el archivo `datos-plano.json`.
 
-## 8. Agregar a los docentes
+En **Salas y usuarios** (solo lo ves vos, como dueño) podés:
 
-En **Usuarios e importación → Usuarios**, escribí el correo de Google de cada docente y elegí:
+- **Crear salas** nuevas, ordenarlas con las flechas ↑ ↓ y ponerles una ubicación (por ejemplo «Planta alta»).
+- **Cambiar la distribución** de cada sala: de 1 a 4 columnas de computadoras, de izquierda a derecha mirando al pizarrón, con hasta 40 PCs cada una, y si tiene o no computadora docente. Antes de guardar se hace una copia en el historial. Si quitás computadoras, los alumnos que estaban en ellas quedan «sin PC».
+- **Borrar una sala**: deja de verse, pero sus cursos quedan guardados y la podés recuperar desde «Salas borradas».
 
-- **Editor**: carga y modifica alumnos, asientos y estados. Puede mandar cursos a la papelera y restaurar versiones, pero no borrar nada para siempre.
+## 8. Quién puede ver cada sala
+
+Elegí la sala arriba y, en **Salas y usuarios → Quién puede ver**, escribí el correo de Google de cada docente y elegí:
+
+- **Editor**: carga y modifica alumnos, materias, asientos y estados de esa sala. Puede mandar cursos a la papelera y restaurar versiones, pero no borrar nada para siempre.
 - **Lector**: solo mira.
 
-Después mandales la dirección del plano. Si alguien entra con un correo que no agregaste, ve un aviso de que no tiene acceso.
+Cada persona ve solamente las salas donde la agregaste. Si alguien entra con un correo que no está en ninguna sala, ve un aviso de que no tiene acceso.
 
 A diferencia de la versión en Claude, acá los docentes **no pueden modificar la aplicación**: solo vos podés publicar cambios, porque solo vos tenés acceso al proyecto en Firebase.
+
+## 9. Copiar todo a la planilla de Google
+
+Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO SALA INFORMATICA 8013** unos segundos después:
+
+| Hoja | Qué tiene |
+|---|---|
+| **Salas** | Nombre, ubicación, distribución y quién puede editar o mirar cada sala. |
+| **Alumnos** | Una fila por alumno y materia: sala, curso, materia, PC, ubicación y estado de la PC. |
+| **Computadoras** | Una fila por PC: estado, detalle y qué alumnos la usan en cada curso y materia. |
+| **Registro** | Una fila por cada cambio: cuándo, en qué sala, qué cambió y quién lo hizo. |
+
+La planilla es una **copia para consultar**. Lo que se escribe a mano en ella se pisa en la siguiente copia; los cambios se hacen siempre en el plano. La primera vez, el registro anterior se guarda en la hoja **Registro anterior**.
+
+Para conectarla (una sola vez):
+
+1. Abrí la planilla y entrá a **Extensiones → Apps Script**.
+2. Borrá lo que haya en `Código.gs` y pegá todo el contenido de `apps-script/Codigo.gs`. Tocá 💾 **Guardar**.
+3. Arriba a la derecha: **Implementar → Nueva implementación**. En el engranaje elegí **Aplicación web**.
+   - Ejecutar como: **Yo**.
+   - Quién tiene acceso: **Cualquier usuario**.
+4. Tocá **Implementar**, autorizá con tu cuenta (si aparece «Google no verificó esta app», tocá **Configuración avanzada → Ir a…**) y copiá la **URL de la aplicación web** (termina en `/exec`).
+5. En `public/config.js`, pegala en `export const PLANILLA_URL = "";`, entre las comillas, y publicá el plano.
+
+«Cualquier usuario» es seguro: el script no acepta datos de afuera. Solo recibe el aviso de qué sala cambió, junto con el pase de inicio de sesión de quien hizo el cambio, y con ese pase lee la sala desde Firestore. Si alguien sin acceso intenta usarlo, Firestore lo rechaza y la planilla no cambia.
+
+Si más adelante cambiás el código del script, usá **Implementar → Administrar implementaciones → ✏ → Versión: nueva**, así la URL sigue siendo la misma.
 
 ## Copias de seguridad
 
@@ -120,10 +157,11 @@ A diferencia de la versión en Claude, acá los docentes **no pueden modificar l
 
 ## Si algo no funciona
 
-- **"Falta completar la configuración"**: revisá los pasos 4 y 5 en `index.html` y volvé a ejecutar `firebase deploy`.
+- **"Falta completar la configuración"**: revisá los pasos 4 y 5 en `config.js` y volvé a ejecutar `firebase deploy`.
 - **No abre la ventana de Google**: el navegador bloqueó la ventana emergente. Permitila para esa página.
-- **Entrás pero dice "Tu cuenta no tiene permiso para ver estos datos"**: el correo de `firestore.rules` no coincide con el de `index.html`, o las reglas no se publicaron. Revisá el paso 5 y ejecutá `firebase deploy` de nuevo.
+- **Entrás pero dice "Tu cuenta no tiene permiso para ver estos datos"**: el correo de `firestore.rules` no coincide con el de `config.js`, o las reglas no se publicaron. Revisá el paso 5 y ejecutá `firebase deploy` de nuevo.
 - **Cambié algo en los archivos**: siempre hay que volver a ejecutar `firebase deploy` para que se publique.
+- **La planilla no se actualiza**: revisá que `PLANILLA_URL` (en `config.js`) tenga la URL que termina en `/exec`. En Apps Script, **Ejecuciones** (el ícono ☰ a la izquierda) muestra cada copia y, si falló, por qué.
 
 ---
 

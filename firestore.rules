@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Reglas de seguridad de la Sala Informática 8013.
 // Reemplazá TU_CORREO@gmail.com por tu correo de Google (en minúsculas),
-// el mismo que pusiste en DUENO dentro de public/index.html.
+// el mismo que pusiste en DUENO dentro de public/config.js.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,47 +16,58 @@ service cloud.firestore {
     function isOwner() {
       return signedIn() && myEmail() == 'pisanagaston@hotmail.com';
     }
-    function isMember() {
-      return signedIn() && exists(/databases/$(database)/documents/usuarios/$(myEmail()));
+
+    // Salas: cada una tiene su lista de correos con acceso («acceso») y, dentro de ella,
+    // los que pueden editar («editores»). Solo el dueño crea salas y cambia accesos o distribución.
+    function sala(s) {
+      return get(/databases/$(database)/documents/salas/$(s)).data;
     }
-    function myRole() {
-      return get(/databases/$(database)/documents/usuarios/$(myEmail())).data.rol;
+    function canReadSala(s) {
+      return isOwner() || (signedIn() && myEmail() in sala(s).acceso);
     }
-    function canRead() {
-      return isOwner() || isMember();
-    }
-    function canEdit() {
-      return isOwner() || (isMember() && myRole() == 'editor');
+    function canEditSala(s) {
+      return isOwner() || (signedIn() && myEmail() in sala(s).editores);
     }
 
-    // Lista de usuarios: solo el dueño la administra. Cada persona puede leer su propio permiso.
+    match /salas/{s} {
+      allow read: if isOwner() || (signedIn() && myEmail() in resource.data.acceso);
+      allow write: if isOwner();
+
+      // Números y estado de las computadoras de la sala.
+      match /datos/{docId} {
+        allow read: if canReadSala(s);
+        allow write: if canEditSala(s);
+      }
+
+      // Cursos: los editores crean y modifican (borrar = mandar a la papelera).
+      // Borrar un curso para siempre: solo el dueño.
+      match /cursos/{id} {
+        allow read: if canReadSala(s);
+        allow create, update: if canEditSala(s);
+        allow delete: if isOwner();
+      }
+
+      // Historial de versiones: los editores agregan, nadie modifica, solo el dueño borra.
+      match /historial/{id} {
+        allow read: if canReadSala(s);
+        allow create: if canEditSala(s);
+        allow update: if false;
+        allow delete: if isOwner();
+      }
+    }
+
+    // Datos de la versión con una sola sala: quedan como respaldo, solo para el dueño.
     match /usuarios/{mail} {
-      allow read: if isOwner() || (signedIn() && mail == myEmail());
-      allow write: if isOwner()
-        && request.resource.data.rol in ['editor', 'lector'];
-      allow delete: if isOwner();
+      allow read, write: if isOwner();
     }
-
-    // Números y estado de las computadoras.
     match /aula/{docId} {
-      allow read: if canRead();
-      allow write: if canEdit();
+      allow read, write: if isOwner();
     }
-
-    // Cursos: los editores crean y modifican (borrar = mandar a la papelera).
-    // Borrar un curso para siempre: solo el dueño.
     match /cursos/{id} {
-      allow read: if canRead();
-      allow create, update: if canEdit();
-      allow delete: if isOwner();
+      allow read, write: if isOwner();
     }
-
-    // Historial de versiones: los editores agregan, nadie modifica, solo el dueño borra.
     match /historial/{id} {
-      allow read: if canRead();
-      allow create: if canEdit();
-      allow update: if false;
-      allow delete: if isOwner();
+      allow read, write: if isOwner();
     }
 
     // Cualquier otra cosa: cerrado.

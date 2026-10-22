@@ -1,0 +1,207 @@
+// =====================================================================
+//  Copia de las salas a la planilla «REGISTRO SALA INFORMATICA 8013».
+//  Se pega en Extensiones → Apps Script de la planilla (ver GUIA.md, paso 9).
+//
+//  El plano solo avisa «cambió tal sala» y manda el pase de quien hizo el cambio.
+//  Este script lee los datos de Firestore con ese pase, así que respeta las
+//  mismas reglas de seguridad: nadie puede escribir en la planilla datos
+//  que no estén en el plano.
+// =====================================================================
+const PLANILLA_ID = "1QTuxBlbUtpFIfXTDWfpDQPl5bb-oKMC4M859PCGZfJg";
+const PROYECTO = "sala-informatica-8013";
+const ZONA = "America/Argentina/Buenos_Aires";
+// =====================================================================
+
+const BASE = "https://firestore.googleapis.com/v1/projects/" + PROYECTO + "/databases/(default)/documents/";
+const ESTADOS = {ok: "Funciona", falla: "Con fallas", rota: "No funciona", reparacion: "En reparación"};
+const LADOS_INICIALES = [{nombre: "Lado izquierdo", n: 10}, {nombre: "Lado derecho", n: 10}];
+
+function doGet() {
+  return ContentService.createTextOutput("La copia a la planilla está funcionando.");
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) return salida({ok: false, error: "ocupado"});
+  try {
+    const pedido = JSON.parse(e.postData.contents);
+    if (!/^[\w-]{1,64}$/.test(pedido.sala || "")) throw new Error("sala inválida");
+    sincronizarSala(pedido.sala, String(pedido.idToken || ""));
+    return salida({ok: true});
+  } catch (err) {
+    console.error(err);
+    return salida({ok: false, error: String(err && err.message || err)});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function salida(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---------- lectura de Firestore con el permiso de quien hizo el cambio ----------
+function leer(ruta, token) {
+  const r = UrlFetchApp.fetch(BASE + ruta, {headers: {Authorization: "Bearer " + token}, muteHttpExceptions: true});
+  if (r.getResponseCode() === 404) return null;
+  if (r.getResponseCode() !== 200) throw new Error("Firestore " + r.getResponseCode() + ": " + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText());
+}
+function leerDoc(ruta, token) {
+  const d = leer(ruta, token);
+  return d ? campos(d.fields) : null;
+}
+function leerColeccion(ruta, token) {
+  const out = [];
+  let pagina = "";
+  do {
+    const d = leer(ruta + "?pageSize=300" + (pagina ? "&pageToken=" + encodeURIComponent(pagina) : ""), token) || {};
+    (d.documents || []).forEach(x => out.push(Object.assign({id: x.name.split("/").pop()}, campos(x.fields))));
+    pagina = d.nextPageToken || "";
+  } while (pagina);
+  return out;
+}
+function valor(v) {
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("mapValue" in v) return campos(v.mapValue.fields);
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(valor);
+  if ("timestampValue" in v) return v.timestampValue;
+  return null;
+}
+function campos(f) {
+  const o = {};
+  for (const k in (f || {})) o[k] = valor(f[k]);
+  return o;
+}
+const fecha = t => Utilities.formatDate(new Date(t), ZONA, "dd/MM/yy HH:mm");
+
+// ---------- armado de las hojas ----------
+function sincronizarSala(salaId, token) {
+  const sala = leerDoc("salas/" + salaId, token);
+  if (!sala) throw new Error("la sala no existe");
+  const cfg = leerDoc("salas/" + salaId + "/datos/config", token) || {};
+  const cursos = leerColeccion("salas/" + salaId + "/cursos", token);
+
+  const nombre = sala.nombre || salaId;
+  const lados = (sala.lados && sala.lados.length) ? sala.lados : LADOS_INICIALES;
+  const docente = sala.docente !== false;
+  const ubic = [];
+  lados.forEach(l => { for (let k = 0; k < (+l.n || 0); k++) ubic.push(l.nombre + ", fila " + (k + 1)); });
+  const total = ubic.length;
+  const pcs = ubic.map((_, i) => cfg.pcs && cfg.pcs[i] != null && String(cfg.pcs[i]).trim() ? String(cfg.pcs[i]) : String(i + 1));
+  const estados = cfg.estados || {};
+  const est = k => { const x = estados[k]; return x && ESTADOS[x.e] ? x : {e: "ok", nota: "", t: 0}; };
+  const materiasDe = c => (c.materias && c.materias.length) ? c.materias : [{nombre: "General", asientos: c.asientos || {}}];
+  const activos = sala.borrado ? [] : cursos.filter(c => !c.borrado);
+
+  // Alumnos: una fila por alumno y materia
+  const alumnos = [], porPc = {};
+  activos.forEach(c => materiasDe(c).forEach(m => {
+    const asientos = m.asientos || {}, pcDe = {};
+    Object.keys(asientos).forEach(k => {
+      if (+k >= total) return;
+      const ids = asientos[k] || [];
+      ids.forEach(id => { pcDe[id] = +k; });
+      const ns = ids.map(id => ((c.alumnos || []).find(a => a.id === id) || {}).nombre).filter(Boolean);
+      if (ns.length) (porPc[k] = porPc[k] || []).push(c.nombre + " · " + m.nombre + ": " + ns.join(", "));
+    });
+    (c.alumnos || []).forEach(a => {
+      const k = pcDe[a.id], x = k != null ? est(k) : null;
+      alumnos.push([nombre, c.nombre, m.nombre, a.nombre, k != null ? pcs[k] : "sin PC", k != null ? ubic[k] : "",
+        x ? ESTADOS[x.e] : "", x ? x.nota || "" : ""]);
+    });
+  }));
+
+  // Computadoras: una fila por PC
+  const compus = [];
+  if (!sala.borrado) {
+    for (let i = 0; i < total; i++) {
+      const x = est(i);
+      compus.push([nombre, pcs[i], ubic[i], ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", (porPc[i] || []).join("\n")]);
+    }
+    if (docente) {
+      const x = est("doc");
+      compus.push([nombre, "Docente", "Escritorio docente", ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", ""]);
+    }
+  }
+
+  const distribucion = lados.map(l => l.nombre + ": " + l.n).join(" · ") + (docente ? " · PC docente" : "");
+  const editores = sala.editores || [], acceso = sala.acceso || [];
+  const salaFila = [[nombre + (sala.borrado ? " (borrada)" : ""), sala.ubicacion || "", distribucion, total + (docente ? 1 : 0),
+    editores.join(", "), acceso.filter(x => editores.indexOf(x) < 0).join(", "), fecha(Date.now())]];
+
+  const libro = SpreadsheetApp.openById(PLANILLA_ID);
+  reemplazar(libro, "Salas", ["Sala", "Ubicación", "Distribución", "Computadoras", "Pueden editar", "Solo miran", "Última copia"], salaId, salaFila, 0);
+  reemplazar(libro, "Alumnos", ["Sala", "Curso", "Materia", "Alumno", "PC", "Ubicación", "Estado de la PC", "Detalle de la PC"], salaId, alumnos, 4);
+  reemplazar(libro, "Computadoras", ["Sala", "PC", "Ubicación", "Estado", "Detalle", "Último cambio de estado", "Alumnos por curso y materia"], salaId, compus, 0);
+
+  // Registro: una fila por cada documento que cambió desde la última copia
+  const cambios = [{clave: salaId + "/sala", cuando: sala.editadoEn, quien: sala.editadoPor,
+    que: sala.borrado ? "Sala borrada" : "Sala: nombre, distribución o accesos",
+    detalle: distribucion + " · " + acceso.length + " personas con acceso"}];
+  const problemas = Object.keys(estados).filter(k => k === "doc" || +k < total).map(k => "PC " + (k === "doc" ? "Docente" : pcs[k]) + " (" + ESTADOS[est(k).e] + (estados[k].nota ? ": " + estados[k].nota : "") + ")");
+  cambios.push({clave: salaId + "/config", cuando: cfg.editadoEn, quien: cfg.editadoPor, que: "Computadoras: números o estados",
+    detalle: problemas.length ? "Con problemas: " + problemas.join(", ") : "Todas funcionan"});
+  cursos.forEach(c => {
+    const ubicados = materiasDe(c).map(m => {
+      const n = Object.keys(m.asientos || {}).filter(k => +k < total).reduce((s, k) => s + (m.asientos[k] || []).length, 0);
+      return m.nombre + ": " + n + " ubicados";
+    });
+    cambios.push({clave: salaId + "/c/" + c.id, cuando: c.editadoEn, quien: c.editadoPor,
+      que: "Curso " + c.nombre + (c.borrado ? " (en la papelera)" : ""),
+      detalle: (c.alumnos || []).length + " alumnos · " + ubicados.join(" · ")});
+  });
+  registrar(libro, nombre, cambios);
+}
+
+// Reemplaza las filas de una sala (identificada por la última columna, oculta) y deja las de las demás.
+function reemplazar(libro, titulo, encabezado, salaId, filas, columnasOrden) {
+  const cab = encabezado.concat(["Id de sala"]);
+  const hoja = libro.getSheetByName(titulo) || libro.insertSheet(titulo);
+  const datos = hoja.getLastRow() ? hoja.getDataRange().getDisplayValues() : [];
+  const mismoFormato = datos.length && cab.every((h, i) => datos[0][i] === h);
+  // si la hoja tenía el formato anterior (una sola sala), se rehace entera
+  const otras = mismoFormato ? datos.slice(1).filter(f => f[cab.length - 1] && f[cab.length - 1] !== salaId).map(f => f.slice(0, cab.length)) : [];
+  const todas = otras.concat(filas.map(f => f.concat([salaId])));
+  todas.sort((a, b) => {
+    for (let i = 0; i <= columnasOrden; i++) {
+      const d = String(a[i]).localeCompare(String(b[i]), "es", {numeric: true});
+      if (d) return d;
+    }
+    return 0;
+  });
+  hoja.clearContents();
+  hoja.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight("bold");
+  if (todas.length) hoja.getRange(2, 1, todas.length, cab.length).setNumberFormat("@").setValues(todas);
+  hoja.setFrozenRows(1);
+  hoja.hideColumns(cab.length);
+}
+
+function registrar(libro, nombreSala, cambios) {
+  const cab = ["Fecha y hora", "Sala", "Qué cambió", "Quién", "Detalle"];
+  let hoja = libro.getSheetByName("Registro");
+  if (hoja && hoja.getLastRow() && !cab.every((h, i) => hoja.getRange(1, i + 1).getDisplayValue() === h)) {
+    // el registro anterior tenía otras columnas: se guarda aparte y se empieza uno nuevo
+    hoja.setName("Registro anterior");
+    hoja = null;
+  }
+  if (!hoja) hoja = libro.insertSheet("Registro");
+  if (!hoja.getLastRow()) {
+    hoja.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight("bold");
+    hoja.setFrozenRows(1);
+  }
+  const props = PropertiesService.getScriptProperties();
+  const nuevos = cambios.filter(c => {
+    if (!c.cuando) return false;
+    const antes = +props.getProperty("r:" + c.clave) || 0;
+    return c.cuando > antes;
+  }).sort((a, b) => a.cuando - b.cuando);
+  if (!nuevos.length) return;
+  hoja.getRange(hoja.getLastRow() + 1, 1, nuevos.length, cab.length).setNumberFormat("@")
+    .setValues(nuevos.map(c => [fecha(c.cuando), nombreSala, c.que, c.quien || "", c.detalle]));
+  nuevos.forEach(c => props.setProperty("r:" + c.clave, String(c.cuando)));
+}
