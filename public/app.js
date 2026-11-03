@@ -14,6 +14,7 @@ const IC={
   check:'<path d="M20 6 9 17l-5-5"/>',
   com:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
   x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  obs:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>',
   tareas:'<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>'
 };
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -23,7 +24,7 @@ const clampN=(v,max)=>Math.max(1,Math.min(max,Math.round(+v)||1));
 
 // ---------- estado ----------
 let salas={}, salaId=null;     // id -> {id,nombre,ubicacion,orden,mapa:{filas,cols,pcs,pizarron},docente,acceso,editores,borrado?,borradoEn?}
-let pcs=[], estados={};
+let pcs=[], estados={}, obs={};   // obs: detalles de cada PC que no son fallas (abollada, falta una tecla…)
 let cursos={};                 // id -> {id,nombre,creado,alumnos,materias:[{id,nombre,asientos}],borrado?,borradoEn?}
 let curMat={};                 // id de curso -> id de la materia elegida
 try{curMat=JSON.parse(localStorage.getItem("aula-materias"))||{}}catch(_){}
@@ -75,6 +76,7 @@ function normSala(id,s){
     acceso:list(s&&s.acceso),editores:list(s&&s.editores),borrado:!!(s&&s.borrado),borradoEn:+(s&&s.borradoEn)||0};
 }
 const salaBody=s=>({nombre:s.nombre,ubicacion:s.ubicacion,orden:s.orden,mapa:s.mapa,docente:s.docente,acceso:s.acceso,editores:s.editores,borrado:!!s.borrado,borradoEn:s.borradoEn||0});
+function normObs(o){const out={}; if(o&&typeof o==="object") for(const k in o){const l=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x.texto==="string"&&x.texto.trim()).map(x=>({id:String(x.id||uid()),texto:String(x.texto).slice(0,140),autor:String(x.autor||""),t:+x.t||0})):[]; if(l.length) out[k]=l;} return out;}
 function normEstados(o){const out={}; if(o&&typeof o==="object") for(const k in o){const v=o[k]; if(v&&typeof v.e==="string"&&v.e!=="ok") out[k]={e:v.e,nota:String(v.nota||""),t:+v.t||0};} return out;}
 const S=()=>{const s=salas[salaId]; return s&&!s.borrado?s:null;};
 const salasVis=()=>Object.values(salas).filter(s=>!s.borrado).sort((a,b)=>a.orden-b.orden||a.nombre.localeCompare(b.nombre,"es"));
@@ -106,7 +108,7 @@ let flushTimer=null, flushP=null;
 function markDirty(key){
   if(!salaId)return;
   let path,data;
-  if(key==="config"){path=base()+"/datos/config"; data=Object.assign({pcs:pcs.slice(),estados:clone(estados)},stamp());}
+  if(key==="config"){path=base()+"/datos/config"; data=Object.assign({pcs:pcs.slice(),estados:clone(estados),obs:clone(obs)},stamp());}
   else{const id=key.slice(2), c=cursos[id]; path=base()+"/cursos/"+id; data=c?Object.assign(clone(courseBody(c)),stamp()):null;}
   dirty.set(path,data); clearTimeout(flushTimer); flushTimer=setTimeout(flush,350); setStatus("Guardando…");
 }
@@ -208,7 +210,7 @@ let showAdmin=false, importData=null, adminMsg="", layoutDraft=null, confirmDelS
 function exportJSON(){
   const s=S(); if(!s)return;
   const data={formato:"plano-laboratorio",version:2,exportado:new Date().toISOString(),
-    sala:{nombre:s.nombre,ubicacion:s.ubicacion,mapa:s.mapa,docente:s.docente},pcs,estados,
+    sala:{nombre:s.nombre,ubicacion:s.ubicacion,mapa:s.mapa,docente:s.docente},pcs,estados,obs,
     cursos:Object.values(cursos).sort((a,b)=>a.creado-b.creado).map(c=>Object.assign({id:c.id},clone(courseBody(c))))};
   const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
   const a=document.createElement("a"); const d=new Date();
@@ -235,6 +237,7 @@ async function doImport(){
   d.cursos.forEach((c,i)=>{const id=String(c.id||uid()); cursos[id]=normCourse(id,c,i); markDirty("c:"+id);});
   if(Array.isArray(d.pcs)) pcs=normPcs(d.pcs);
   if(d.estados) estados=normEstados(d.estados);
+  if(d.obs) obs=normObs(d.obs);
   markDirty("config");
   importData=null; adminMsg=`Listo: se importaron ${d.cursos.length} cursos a ${S().nombre}.`; logAct(`Importó ${d.cursos.length} cursos desde una copia`);
   if(!course()) current=visibles()[0]?.id||null;
@@ -380,7 +383,7 @@ document.addEventListener("click",e=>{
     const sinAlumnos=cambiados.concat(d.pcs.map((p,i)=>i).filter(i=>d.pcs[i]&&d.pcs[i].doc&&!(viejo[i]&&viejo[i].doc)));
     s.mapa={filas:d.filas,cols:d.cols,pcs:d.pcs,pizarron:d.pizarron}; s.docente=d.docente;
     saveSala(s); pcs=normPcs(pcs);
-    cambiados.forEach(i=>{delete estados[i]; pcs[i]=String(i+1);});
+    cambiados.forEach(i=>{delete estados[i]; delete obs[i]; pcs[i]=String(i+1);});
     Object.values(cursos).forEach(c=>{let tocado=false;
       c.materias.forEach(m=>sinAlumnos.forEach(i=>{if(m.asientos[i]){delete m.asientos[i]; tocado=true;}}));
       if(tocado) markDirty("c:"+c.id);});
@@ -508,12 +511,12 @@ function pcHTML(i,pos,der){
   const who=doc?`<span class="who"><span>Docente</span></span>`:als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
   const cnt=als.length>1?`<span class="cnt">${als.length}</span>`:"";
   const cls=`pc ${als.length?"taken":""} ${doc?"docpc":""} ${der?"der":""} st-${x.e}`, st=`style="${pos}"`;
-  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}${comBadge(i)}${tareaBadge(i)}</span>${cnt}`;
+  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}${obsBadge(i)}${comBadge(i)}${tareaBadge(i)}</span>${cnt}`;
   if(editNums&&!readOnly) return `<div class="${cls}" ${st}><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
   return `<button type="button" class="${cls} ${selPc===i?"sel":""}" ${st} data-pc="${i}" aria-label="Computadora ${doc?"docente ":""}${esc(pcs[i])}, ${ESTADOS[x.e]}, ${doc?"":als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
 }
 function teacherHTML(){
-  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}${comBadge("doc")}${tareaBadge("doc")}</span>`;
+  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}${obsBadge("doc")}${comBadge("doc")}${tareaBadge("doc")}</span>`;
   return `<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
 }
 const pcKeys=()=>Array.from({length:total()},(_,i)=>i).filter(existe).concat(S()&&S().docente?["doc"]:[]);
@@ -573,7 +576,7 @@ function renderPlan(){
         ${opts?`<select id="assignSel" aria-label="Sumar alumno a esta computadora"><option value="">+ Sumar alumno a esta PC…</option>${opts}</select>`:`<span class="note">Todos los alumnos del curso ya están en esta PC.</span>`}`;
     }
     verHistPc(selPc);
-    as.innerHTML=head+seats+estadoHTML(selPc)+tareasHTML(selPc)+pcComsHTML(selPc)+pcHistHTML(selPc);
+    as.innerHTML=head+seats+estadoHTML(selPc)+obsHTML(selPc)+tareasHTML(selPc)+pcComsHTML(selPc)+pcHistHTML(selPc);
     as.hidden=false;
   } else as.hidden=true;
 }
@@ -696,6 +699,33 @@ let tareas=[], confirmDelTarea=null, verTodoHist=false;
 let pcHist={key:null,items:[],unsub:null};
 const tareasPc=k=>tareas.filter(x=>x.pc===String(k)).sort((a,b)=>(a.hecho-b.hecho)||(b.t-a.t));
 function tareaBadge(k){const n=tareas.filter(x=>!x.hecho&&x.pc===String(k)).length; return n?`<span class="cmt tk" title="${n} ${n>1?"tareas pendientes":"tarea pendiente"}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.tareas}</svg>${n}</span>`:"";}
+// observaciones: cómo está la PC por fuera (abollada, rayada, le falta una tecla); no la marcan con fallas
+const obsPc=k=>obs[k]||[];
+function obsBadge(k){const l=obsPc(k); return l.length?`<span class="cmt ob" title="${esc(l.map(x=>x.texto).join(" · "))}">${ic("obs")}${l.length}</span>`:"";}
+function obsHTML(k){
+  const l=obsPc(k);
+  return `<div class="estado"><div class="label">Observaciones · ${l.length||"ninguna"}</div>
+    <p class="note">Detalles que no impiden usarla, ej. abollada o rayada. No la marcan «Con fallas».</p>
+    ${l.length?`<ul class="obs">${l.map(o=>`<li><span>${esc(o.texto)}</span>
+      ${readOnly?"":`<button type="button" class="icon danger" data-obsdel="${o.id}" title="Quitar observación" aria-label="Quitar observación">${ic("x")}</button>`}
+      <div class="tmeta">${esc(o.autor)} · ${fmt(o.t)}</div></li>`).join("")}</ul>`:""}
+    ${readOnly?"":`<form class="addrow" id="obsForm"><input type="text" id="obsTexto" maxlength="140" placeholder="Nueva observación, ej. gabinete abollado" aria-label="Nueva observación"><button class="primary" type="submit">${ic("plus")}Agregar</button></form>`}
+  </div>`;
+}
+document.addEventListener("submit",e=>{
+  if(e.target.id!=="obsForm")return; e.preventDefault();
+  const texto=$("obsTexto").value.trim(), k=selPc; if(!texto||k===null||readOnly)return;
+  obs[k]=obsPc(k).concat([{id:uid(),texto,autor:currentEmail,t:Date.now()}]); markDirty("config");
+  logAct(`PC ${pcName(k)}: observación «${texto}»`,k,"obs");
+  renderPlan(); const i=$("obsTexto"); i&&i.focus();
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("[data-obsdel]"); if(!b||readOnly||selPc===null)return;
+  const k=selPc, o=obsPc(k).find(x=>x.id===b.dataset.obsdel); if(!o)return;
+  const l=obsPc(k).filter(x=>x!==o); if(l.length) obs[k]=l; else delete obs[k]; markDirty("config");
+  logAct(`PC ${pcName(k)}: quitó la observación «${o.texto}»`,k,"obs");
+  renderPlan();
+});
 function tareasHTML(k){
   const l=tareasPc(k), pend=l.filter(x=>!x.hecho).length, x=est(k);
   return `<div class="estado"><div class="label">Tareas · ${l.length?(pend?`${pend} pendiente${pend>1?"s":""}`:"todo resuelto"):"ninguna"}</div>
@@ -1033,7 +1063,7 @@ async function openSala(id){
   salaId=id; try{if(id) localStorage.setItem("aula-sala",id)}catch(_){}
   if(pcHist.unsub) pcHist.unsub(); pcHist={key:null,items:[],unsub:null};
   actividad=[]; tareas=[]; crono=[]; editBloque=null; confirmDelTarea=null; confirmDelBloque=false; actFiltro="";
-  cursos={}; estados={}; pcs=normPcs([]); versiones=[]; comentarios=[]; confirmDelCom=null; lastAuto=0; current=null; selPc=null; editNums=false;
+  cursos={}; estados={}; obs={}; pcs=normPcs([]); versiones=[]; comentarios=[]; confirmDelCom=null; lastAuto=0; current=null; selPc=null; editNums=false;
   editingStudent=confirmDelStudent=null; renamingCourse=confirmDelCourse=renamingMat=confirmDelSala=false; showTrash=false; confirmPurge=null;
   confirmRestore=confirmDelVer=null; layoutDraft=null; importData=null; adminMsg=""; loaded=false;
   roleUpdate(); showBanner(); render();
@@ -1045,7 +1075,7 @@ async function openSala(id){
   unsubs.push(db.doc(cfg).onSnapshot(snap=>{
     if(salaId!==id)return; gotConfig=true;
     if(!snap.exists){ if(!readOnly) markDirty("config"); }
-    else if(!busy(cfg)){const d=snap.data(); pcs=normPcs(d.pcs); estados=normEstados(d.estados);}
+    else if(!busy(cfg)){const d=snap.data(); pcs=normPcs(d.pcs); estados=normEstados(d.estados); obs=normObs(d.obs);}
     if(loaded) remoteRender(); else ready();
   },lost));
   unsubs.push(db.collection(base()+"/cursos").onSnapshot(q=>{

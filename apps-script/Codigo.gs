@@ -100,6 +100,8 @@ function sincronizarSala(salaId, token) {
   const total = slots.length;
   const pcs = ubic.map((_, i) => cfg.pcs && cfg.pcs[i] != null && String(cfg.pcs[i]).trim() ? String(cfg.pcs[i]) : String(i + 1));
   const estados = cfg.estados || {};
+  const obs = cfg.obs || {};
+  const obsDe = k => (obs[k] || []).map(o => o.texto).filter(Boolean).join(" · ");
   const est = k => { const x = estados[k]; return x && ESTADOS[x.e] ? x : {e: "ok", nota: "", t: 0}; };
   const materiasDe = c => (c.materias && c.materias.length) ? c.materias : [{nombre: "General", asientos: c.asientos || {}}];
   const activos = sala.borrado ? [] : cursos.filter(c => !c.borrado);
@@ -128,11 +130,11 @@ function sincronizarSala(salaId, token) {
     for (let i = 0; i < total; i++) {
       if (!slots[i]) continue;
       const x = est(i);
-      compus.push([nombre, pcs[i], ubic[i], ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", (porPc[i] || []).join("\n")]);
+      compus.push([nombre, pcs[i], ubic[i], ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", obsDe(i), (porPc[i] || []).join("\n")]);
     }
     if (docente) {
       const x = est("doc");
-      compus.push([nombre, "Docente", "Escritorio docente", ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", ""]);
+      compus.push([nombre, "Docente", "Escritorio docente", ESTADOS[x.e], x.nota || "", x.t ? fecha(x.t) : "", obsDe("doc"), ""]);
     }
   }
 
@@ -170,7 +172,7 @@ function sincronizarSala(salaId, token) {
   const acts = actividad.map(a => [nombre, a.t ? fecha(a.t) : "", a.autor || "", a.que || "",
     a.pc === "" || a.pc == null ? "" : "PC " + (pcNombre(a.pc) || a.pc)]);
   reemplazar(libro, "Actividad", ["Sala", "Fecha y hora", "Quién", "Qué hizo", "PC"], salaId, acts, 0);
-  reemplazar(libro, "Computadoras", ["Sala", "PC", "Ubicación", "Estado", "Detalle", "Último cambio de estado", "Alumnos por curso y materia"], salaId, compus, 0);
+  reemplazar(libro, "Computadoras", ["Sala", "PC", "Ubicación", "Estado", "Detalle", "Último cambio de estado", "Observaciones", "Alumnos por curso y materia"], salaId, compus, 0);
 
   // Registro: una fila por cada documento que cambió desde la última copia
   const cambios = [{clave: salaId + "/sala", cuando: sala.editadoEn, quien: sala.editadoPor,
@@ -207,8 +209,11 @@ function reemplazar(libro, titulo, encabezado, salaId, filas, columnasOrden) {
   const hoja = libro.getSheetByName(titulo) || libro.insertSheet(titulo);
   const datos = hoja.getLastRow() ? hoja.getDataRange().getDisplayValues() : [];
   const mismoFormato = datos.length && cab.every((h, i) => datos[0][i] === h);
-  // si la hoja tenía el formato anterior (una sola sala), se rehace entera
-  const otras = mismoFormato ? datos.slice(1).filter(f => f[cab.length - 1] && f[cab.length - 1] !== salaId).map(f => f.slice(0, cab.length)) : [];
+  // si cambiaron las columnas, las filas de las otras salas se acomodan por el nombre de cada columna;
+  // si la hoja tenía el formato anterior (una sola sala, sin "Id de sala"), se rehace entera
+  const viejaCab = datos.length ? datos[0] : [], col = cab.map(h => viejaCab.indexOf(h)), idCol = col[cab.length - 1];
+  const otras = idCol < 0 ? [] : datos.slice(1).filter(f => f[idCol] && f[idCol] !== salaId).map(f => col.map(j => j < 0 ? "" : f[j]));
+  if (!mismoFormato && hoja.getMaxColumns) hoja.showColumns(1, hoja.getMaxColumns());
   const todas = otras.concat(filas.map(f => f.concat([salaId])));
   todas.sort((a, b) => {
     for (let i = 0; i <= columnasOrden; i++) {

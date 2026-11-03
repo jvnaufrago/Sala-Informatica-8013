@@ -133,6 +133,7 @@ Debajo del plano está **Comentarios de la sala**. Cualquiera que tenga acceso a
 
 Tocá una computadora para abrir su ficha. Además de los alumnos y el estado, tiene:
 
+- **Observaciones**: detalles que no impiden usarla, como «gabinete abollado» o «le falta la tecla Ñ». No la marcan «Con fallas»: en el plano solo aparece un ícono ⓘ con la cantidad. Cada una guarda quién la anotó y cuándo, y se puede quitar con la ✕.
 - **Tareas**: una lista para anotar lo que hay que hacer (por ejemplo «cambiar el mouse») y tildarlo cuando se resuelve. Cada tarea guarda quién la anotó, quién la resolvió y cuándo. Cuando están todas resueltas, la ficha ofrece marcar la PC como «Funciona». Las PC con tareas pendientes muestran un ícono de lista con la cantidad.
 - **Historial**: los cambios de estado, de número, las tareas y los comentarios de esa PC, con fecha, hora y quién los hizo. Empieza a guardarse desde esta versión.
 
@@ -156,7 +157,7 @@ Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO
 |---|---|
 | **Salas** | Nombre, ubicación, distribución y quién puede editar o mirar cada sala. |
 | **Alumnos** | Una fila por alumno y materia: sala, curso, materia, PC, ubicación y estado de la PC. |
-| **Computadoras** | Una fila por PC: estado, detalle y qué alumnos la usan en cada curso y materia. |
+| **Computadoras** | Una fila por PC: estado, detalle, observaciones y qué alumnos la usan en cada curso y materia. |
 | **Comentarios** | Los comentarios de cada sala: sobre qué, quién, cuándo y si está resuelto. |
 | **Cronograma** | Los horarios de cada sala por día, con curso, materia, docente y quién los cargó. |
 | **Tareas de PC** | Las tareas de cada computadora: pendientes primero, con quién las anotó y quién las resolvió. |
