@@ -270,3 +270,73 @@ ul.coms{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 .com .acts{display:flex;gap:4px;flex-wrap:wrap}
 .com .acts button{padding:3px 8px;font-size:13px}
 .gboard{border:2px solid var(--ink);border-radius:4px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px}
+
+/* en uso ahora / libre ahora (debajo del nombre de la sala) */
+.ahora{margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px}
+.ahora .dot{width:10px;height:10px}
+.dot.uso{background:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 25%,transparent)}
+.dot.libre{background:var(--okc);box-shadow:0 0 0 3px color-mix(in srgb,var(--okc) 25%,transparent)}
+button.linklike{border:0;background:none;box-shadow:none;padding:0;font-weight:700;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+button.linklike:hover{background:none;color:var(--ink)}
+.stbadge.okbadge{background:var(--okc);color:var(--surface)}
+.lg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lastedit{margin:-4px 0 0}
+
+/* tareas de cada PC: lista para tildar */
+ul.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 8px 7px 10px}
+.task label{display:flex;gap:8px;align-items:flex-start;font-weight:700;cursor:pointer;min-width:0}
+.task label span{overflow-wrap:anywhere}
+.task input[type=checkbox]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--okc);flex:none}
+.task.done label span{text-decoration:line-through;color:var(--muted);font-weight:400}
+.task .tmeta,.timeline .tmeta{grid-column:1/-1;font-size:12px;color:var(--muted);padding-left:26px}
+.task .confirm{grid-column:1/-1}
+.cmt.tk{background:var(--surface)}
+
+/* historial de cada PC */
+ul.timeline{list-style:none;margin:0;padding:0 0 0 12px;display:flex;flex-direction:column;gap:8px;border-left:2px solid var(--line)}
+.timeline li{position:relative;display:flex;flex-direction:column;gap:1px;font-size:13px}
+.timeline li::before{content:"";position:absolute;left:-18px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.timeline time{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.timeline .tmeta{padding-left:0}
+
+/* cronograma semanal: una columna por día, los horarios ubicados según la hora */
+.cronoform{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 10px;background:var(--free);border-radius:12px;padding:12px}
+.cronoform label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:700}
+.cronoform label input,.cronoform label select{color:var(--ink);font-weight:400;width:100%}
+.cronoform .wide{grid-column:span 2}
+.cronoform .cfacts,.cronoform .warn,.cronoform .note{grid-column:1/-1;margin:0}
+.cfacts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input[type=time]{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font:inherit;color:inherit}
+.cweek{display:grid;grid-template-columns:48px repeat(var(--dias),minmax(110px,1fr));gap:6px;overflow-x:auto}
+.cdh{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center;padding:4px 0;height:26px}
+.cday.hoy .cdh{color:var(--accent)}
+.ccol{position:relative;height:var(--colh);border-radius:10px;background:repeating-linear-gradient(var(--surface) 0 53px,var(--line) 53px 54px);border:1px solid var(--line)}
+.cday.hoy .ccol{border-color:var(--accent)}
+.chours .ccol{background:none;border:0}
+.chours span{position:absolute;top:var(--top);right:4px;transform:translateY(-50%);font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.cnow{position:absolute;left:0;right:0;top:var(--top);height:2px;background:var(--danger);z-index:2}
+.cnow::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--danger)}
+.cfree{position:absolute;inset:auto 0 0;text-align:center;margin:8px}
+.cb{position:absolute;left:3px;right:3px;top:var(--top);height:var(--h);border-radius:8px;overflow:hidden;
+  background:color-mix(in srgb,var(--cc) 16%,var(--surface));border:1px solid color-mix(in srgb,var(--cc) 45%,var(--surface));border-left:4px solid var(--cc)}
+.cb.now{box-shadow:0 0 0 2px var(--danger)}
+.cb.c0{--cc:var(--accent)}.cb.c1{--cc:var(--okc)}.cb.c2{--cc:var(--repair)}.cb.c3{--cc:var(--chalk)}.cb.c4{--cc:var(--danger)}.cb.c5{--cc:var(--muted)}
+.cbpick{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0;padding:4px 8px;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:left;line-height:1.2;overflow:hidden}
+.cbpick:hover{background:color-mix(in srgb,var(--cc) 12%,transparent)}
+.cbpick time{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.cbpick b{font-size:13px;overflow-wrap:anywhere}
+.cbpick span,.cbpick small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.cbedit{position:absolute;top:2px;right:2px;width:26px;height:26px;opacity:0;background:var(--surface)!important}
+.cb:hover .cbedit,.cbedit:focus-visible{opacity:1}
+@media (hover:none){.cbedit{opacity:.8}}
+@media (max-width:700px){
+  .cweek{grid-template-columns:minmax(0,1fr)}
+  .chours{display:none}
+  .cdh{text-align:left;height:auto}
+  .ccol{height:auto;background:none;border:0;display:flex;flex-direction:column;gap:6px}
+  .cb{position:relative;left:auto;right:auto;top:auto;height:auto;min-height:56px}
+  .cbpick{position:static}
+  .cnow,.cfree{position:static}
+  .cnow{display:none}
+}

@@ -62,6 +62,37 @@ service cloud.firestore {
         allow delete: if isOwner() || (signedIn() && resource.data.autor == myEmail());
       }
 
+      // Actividad: cada cambio queda anotado con quién lo hizo (también los comentarios de los lectores).
+      // Nadie la modifica; solo el dueño la puede borrar.
+      match /actividad/{id} {
+        allow read: if canReadSala(s);
+        allow create: if canReadSala(s)
+          && request.resource.data.autor == myEmail()
+          && request.resource.data.que is string
+          && request.resource.data.que.size() <= 300;
+        allow update: if false;
+        allow delete: if isOwner();
+      }
+
+      // Tareas de cada PC: los editores las anotan y las tildan; al tildar queda su propio correo.
+      match /tareas/{id} {
+        allow read: if canReadSala(s);
+        allow create: if canEditSala(s)
+          && request.resource.data.autor == myEmail()
+          && request.resource.data.hecho == false;
+        allow update: if canEditSala(s)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hecho', 'hechoPor', 'hechoEn'])
+          && (request.resource.data.hecho == false || request.resource.data.hechoPor == myEmail());
+        allow delete: if isOwner() || (canEditSala(s) && resource.data.autor == myEmail());
+      }
+
+      // Cronograma: los editores cargan horarios; cada cambio lleva el correo de quien lo hizo.
+      match /cronograma/{id} {
+        allow read: if canReadSala(s);
+        allow create, update: if canEditSala(s) && request.resource.data.editadoPor == myEmail();
+        allow delete: if canEditSala(s);
+      }
+
       // Historial de versiones: los editores agregan, nadie modifica, solo el dueño borra.
       match /historial/{id} {
         allow read: if canReadSala(s);

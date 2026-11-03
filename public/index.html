@@ -23,12 +23,15 @@
     <div>
       <h1 id="salaTitle">Sala Informática 8013</h1>
       <p class="sub" id="salaSub"></p>
+      <p class="ahora" id="salaAhora" hidden></p>
     </div>
     <div class="headright">
       <div class="status" id="status" aria-live="polite">Cargando…</div>
       <div class="toolbar" id="adminBar" hidden>
         <button type="button" id="histBtn" aria-expanded="false" aria-controls="hist">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="histLabel">Historial</span></button>
+        <button type="button" id="actBtn" aria-expanded="false" aria-controls="actividad">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Actividad</button>
         <button type="button" id="exportBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>Descargar copia</button>
         <button type="button" id="adminBtn" aria-expanded="false" aria-controls="admin">
@@ -75,6 +78,8 @@
         <ul class="versions" id="histList"></ul>
       </section>
 
+      <section class="hist" id="actividad" hidden aria-label="Actividad de la sala"></section>
+
       <div class="main">
         <section class="plan" id="planSec" aria-label="Plano del aula">
           <div class="planbar">
@@ -100,6 +105,8 @@
 
         <aside class="panel" id="panel"></aside>
       </div>
+
+      <section class="hist" id="crono" aria-label="Cronograma de la sala" hidden></section>
 
       <section class="hist" id="comments" aria-label="Comentarios de la sala" hidden></section>
     </div>

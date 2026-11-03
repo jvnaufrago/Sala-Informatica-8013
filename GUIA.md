@@ -129,6 +129,25 @@ Debajo del plano está **Comentarios de la sala**. Cualquiera que tenga acceso a
 - Los **editores** y vos los marcan como **resueltos** (y los pueden reabrir).
 - Cada comentario lo puede **borrar** quien lo escribió, o vos como dueño.
 
+## Tareas e historial de cada computadora
+
+Tocá una computadora para abrir su ficha. Además de los alumnos y el estado, tiene:
+
+- **Tareas**: una lista para anotar lo que hay que hacer (por ejemplo «cambiar el mouse») y tildarlo cuando se resuelve. Cada tarea guarda quién la anotó, quién la resolvió y cuándo. Cuando están todas resueltas, la ficha ofrece marcar la PC como «Funciona». Las PC con tareas pendientes muestran un ícono de lista con la cantidad.
+- **Historial**: los cambios de estado, de número, las tareas y los comentarios de esa PC, con fecha, hora y quién los hizo. Empieza a guardarse desde esta versión.
+
+Los lectores también pueden abrir la ficha, solo para mirar.
+
+## Cronograma de la sala
+
+Debajo del plano está el **Cronograma**: los horarios fijos de cada día, con curso, materia y docente. Los editores agregan y cambian horarios con **Agregar horario** o con el lápiz de cada uno; el plano no deja cargar dos horarios que se superpongan. Tocando un horario, el plano pasa a ese curso y materia.
+
+Debajo del nombre de la sala se ve siempre si está **en uso ahora** (y hasta qué hora) o **libre**, y cuál es el próximo horario.
+
+## Quién hizo cada cambio
+
+El botón **Actividad** muestra cada cambio de la sala con fecha, hora y quién lo hizo, y se puede filtrar por persona: alumnos ubicados o borrados, cursos, materias, estados de PC, tareas, horarios, comentarios, accesos y distribución. Nadie puede modificar ni borrar esa lista, salvo vos como dueño. El panel de cada curso muestra además quién hizo el último cambio.
+
 ## 9. Copiar todo a la planilla de Google
 
 Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO SALA INFORMATICA 8013** unos segundos después:
@@ -139,6 +158,9 @@ Cada vez que alguien guarda un cambio, el plano actualiza la planilla **REGISTRO
 | **Alumnos** | Una fila por alumno y materia: sala, curso, materia, PC, ubicación y estado de la PC. |
 | **Computadoras** | Una fila por PC: estado, detalle y qué alumnos la usan en cada curso y materia. |
 | **Comentarios** | Los comentarios de cada sala: sobre qué, quién, cuándo y si está resuelto. |
+| **Cronograma** | Los horarios de cada sala por día, con curso, materia, docente y quién los cargó. |
+| **Tareas de PC** | Las tareas de cada computadora: pendientes primero, con quién las anotó y quién las resolvió. |
+| **Actividad** | Quién hizo cada cambio (los últimos 2000 de cada sala). |
 | **Registro** | Una fila por cada cambio: cuándo, en qué sala, qué cambió y quién lo hizo. |
 
 La planilla es una **copia para consultar**. Lo que se escribe a mano en ella se pisa en la siguiente copia; los cambios se hacen siempre en el plano. La primera vez, el registro anterior se guarda en la hoja **Registro anterior**.

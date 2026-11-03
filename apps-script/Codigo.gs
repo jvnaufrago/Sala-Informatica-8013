@@ -51,15 +51,16 @@ function leerDoc(ruta, token) {
   const d = leer(ruta, token);
   return d ? campos(d.fields) : null;
 }
-function leerColeccion(ruta, token) {
+// orden (ej. "t desc") y max sirven para no leer de más en colecciones que crecen, como la actividad
+function leerColeccion(ruta, token, orden, max) {
   const out = [];
   let pagina = "";
   do {
-    const d = leer(ruta + "?pageSize=300" + (pagina ? "&pageToken=" + encodeURIComponent(pagina) : ""), token) || {};
+    const d = leer(ruta + "?pageSize=300" + (orden ? "&orderBy=" + encodeURIComponent(orden) : "") + (pagina ? "&pageToken=" + encodeURIComponent(pagina) : ""), token) || {};
     (d.documents || []).forEach(x => out.push(Object.assign({id: x.name.split("/").pop()}, campos(x.fields))));
     pagina = d.nextPageToken || "";
-  } while (pagina);
-  return out;
+  } while (pagina && !(max && out.length >= max));
+  return max ? out.slice(0, max) : out;
 }
 function valor(v) {
   if (!v) return null;
@@ -86,6 +87,9 @@ function sincronizarSala(salaId, token) {
   const cfg = leerDoc("salas/" + salaId + "/datos/config", token) || {};
   const cursos = leerColeccion("salas/" + salaId + "/cursos", token);
   const comentarios = leerColeccion("salas/" + salaId + "/comentarios", token);
+  const tareas = leerColeccion("salas/" + salaId + "/tareas", token);
+  const cronograma = leerColeccion("salas/" + salaId + "/cronograma", token);
+  const actividad = leerColeccion("salas/" + salaId + "/actividad", token, "t desc", 2000);
 
   const nombre = sala.nombre || salaId;
   const mapa = mapaDe(sala);
@@ -146,6 +150,26 @@ function sincronizarSala(salaId, token) {
     c.pc === "" || c.pc == null ? "La sala" : "PC " + (c.pc === "doc" ? "Docente" : slots[+c.pc] ? pcs[+c.pc] : c.pcNombre || c.pc),
     c.t ? fecha(c.t) : "", c.autor || "", c.texto || "", c.resuelto ? "Resuelto" + (c.resueltoPor ? " por " + c.resueltoPor : "") : "Sin resolver"]);
   reemplazar(libro, "Comentarios", ["Sala", "Sobre", "Fecha y hora", "Autor", "Comentario", "Estado"], salaId, coms, 0);
+
+  // Cronograma: ordenado por día de la semana (lunes primero) y hora
+  const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  const nombreCurso = b => { const c = cursos.find(x => x.id === b.curso && !x.borrado); const m = c && materiasDe(c).find(x => x.id === b.materia);
+    return [c ? c.nombre : b.cursoNombre || "", m ? m.nombre : b.materiaNombre || ""]; };
+  const horarios = sala.borrado ? [] : cronograma.slice().sort((a, b) => ((a.dia + 6) % 7) - ((b.dia + 6) % 7) || String(a.desde).localeCompare(String(b.desde)))
+    .map(b => [nombre, DIAS[b.dia] || "", b.desde || "", b.hasta || ""].concat(nombreCurso(b), [b.docente || "", b.nota || "", b.autor || "", b.editadoEn ? fecha(b.editadoEn) + " · " + (b.editadoPor || "") : ""]));
+  reemplazar(libro, "Cronograma", ["Sala", "Día", "Desde", "Hasta", "Curso", "Materia", "Docente", "Nota", "Cargado por", "Último cambio"], salaId, horarios, 0);
+
+  // Tareas de cada PC: primero las pendientes
+  const pcNombre = k => k === "doc" ? "Docente" : slots[+k] ? pcs[+k] : "";
+  const listaTareas = sala.borrado ? [] : tareas.slice().sort((a, b) => (a.hecho - b.hecho) || ((b.t || 0) - (a.t || 0)))
+    .map(t => [nombre, "PC " + (pcNombre(t.pc) || t.pcNombre || t.pc), t.texto || "", t.t ? fecha(t.t) : "", t.autor || "",
+      t.hecho ? "Resuelta" : "Pendiente", t.hechoEn ? fecha(t.hechoEn) : "", t.hechoPor || ""]);
+  reemplazar(libro, "Tareas de PC", ["Sala", "PC", "Tarea", "Anotada", "Anotada por", "Estado", "Resuelta", "Resuelta por"], salaId, listaTareas, 0);
+
+  // Actividad: quién hizo cada cambio, lo más nuevo primero
+  const acts = actividad.map(a => [nombre, a.t ? fecha(a.t) : "", a.autor || "", a.que || "",
+    a.pc === "" || a.pc == null ? "" : "PC " + (pcNombre(a.pc) || a.pc)]);
+  reemplazar(libro, "Actividad", ["Sala", "Fecha y hora", "Quién", "Qué hizo", "PC"], salaId, acts, 0);
   reemplazar(libro, "Computadoras", ["Sala", "PC", "Ubicación", "Estado", "Detalle", "Último cambio de estado", "Alumnos por curso y materia"], salaId, compus, 0);
 
   // Registro: una fila por cada documento que cambió desde la última copia

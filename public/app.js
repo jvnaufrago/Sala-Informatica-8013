@@ -13,7 +13,8 @@ const IC={
   plus:'<path d="M12 5v14M5 12h14"/>',
   check:'<path d="M20 6 9 17l-5-5"/>',
   com:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
-  x:'<path d="M18 6 6 18M6 6l12 12"/>'
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  tareas:'<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>'
 };
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const iconBtn=(id,icon,label,extra="")=>`<button type="button" class="icon ${extra}" id="${id}" title="${label}" aria-label="${label}">${ic(icon)}</button>`;
@@ -47,7 +48,8 @@ function normMaterias(c){
 function normCourse(id,c,i){
   return {id,nombre:String(c&&c.nombre||"Curso"),creado:+(c&&c.creado)||(Date.now()+(i||0)),
     alumnos:Array.isArray(c&&c.alumnos)?c.alumnos.filter(a=>a&&a.id).map(a=>({id:String(a.id),nombre:String(a.nombre||"")})):[],
-    materias:normMaterias(c),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0};
+    materias:normMaterias(c),borrado:!!(c&&c.borrado),borradoEn:+(c&&c.borradoEn)||0,
+    editadoPor:String(c&&c.editadoPor||""),editadoEn:+(c&&c.editadoEn)||0};
 }
 // Distribución: una grilla de filas × columnas. pcs[i] es el casillero {f,c,doc?} de la computadora i,
 // o null si se sacó: así las demás no cambian de número ni pierden sus alumnos.
@@ -154,9 +156,9 @@ function planilla(){
 }
 
 // ---------- cambios ----------
-let undoFn=null, toastTimer=null;
+let undoFn=null, undoMsg="", toastTimer=null;
 function showUndo(msg,fn){
-  undoFn=fn; $("toastMsg").textContent=msg; $("toast").hidden=false;
+  undoFn=fn; undoMsg=msg; $("toastMsg").textContent=msg; $("toast").hidden=false;
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>{$("toast").hidden=true;undoFn=null},10000);
 }
 function autoSnap(){ if(Date.now()-lastAuto>AUTO_GAP) snapshotVersion("Copia automática al empezar a editar","auto"); }
@@ -189,7 +191,7 @@ async function restore(id){
   if(readOnly)return;
   const v=versiones.find(x=>x.id===id); if(!v)return;
   let s; try{s=JSON.parse(v.estado)}catch(e){setStatus("Esa versión está dañada y no se puede restaurar.");return}
-  await snapshotVersion(`Antes de restaurar «${v.nota||fmt(v.t)}»`,"auto");
+  await snapshotVersion(`Antes de restaurar «${v.nota||fmt(v.t)}»`,"auto"); logAct(`Restauró la versión «${v.nota||fmt(v.t)}»`);
   const ids=new Set();
   (s.cursos||[]).forEach((vc,i)=>{const id=vc.id||uid(); ids.add(id);
     const prev=cursos[id]; cursos[id]=normCourse(id,Object.assign({},vc,{creado:vc.creado||(prev&&prev.creado)||Date.now()+i,borrado:false,borradoEn:0}),i); markDirty("c:"+id);});
@@ -234,7 +236,7 @@ async function doImport(){
   if(Array.isArray(d.pcs)) pcs=normPcs(d.pcs);
   if(d.estados) estados=normEstados(d.estados);
   markDirty("config");
-  importData=null; adminMsg=`Listo: se importaron ${d.cursos.length} cursos a ${S().nombre}.`;
+  importData=null; adminMsg=`Listo: se importaron ${d.cursos.length} cursos a ${S().nombre}.`; logAct(`Importó ${d.cursos.length} cursos desde una copia`);
   if(!course()) current=visibles()[0]?.id||null;
   render();
 }
@@ -243,6 +245,7 @@ function setAcceso(email,rol){
   const s=S(); if(!s||!canAdmin)return;
   s.acceso=s.acceso.filter(x=>x!==email); s.editores=s.editores.filter(x=>x!==email);
   if(rol){s.acceso.push(email); if(rol==="editor") s.editores.push(email);}
+  logAct(rol?`Dio acceso a ${email} como ${rol}`:`Quitó el acceso a ${email}`);
   saveSala(s); renderAdmin();
 }
 function draft(){
@@ -381,7 +384,7 @@ document.addEventListener("click",e=>{
     Object.values(cursos).forEach(c=>{let tocado=false;
       c.materias.forEach(m=>sinAlumnos.forEach(i=>{if(m.asientos[i]){delete m.asientos[i]; tocado=true;}}));
       if(tocado) markDirty("c:"+c.id);});
-    markDirty("config"); layoutDraft=null; selPc=null; adminMsg=""; render(); setStatus("Distribución guardada"); return}
+    markDirty("config"); logAct("Cambió la distribución de las computadoras"); layoutDraft=null; selPc=null; adminMsg=""; render(); setStatus("Distribución guardada"); return}
   if(t.id==="delSalaBtn"){confirmDelSala=true;renderAdmin();return}
   if(t.id==="delSalaNo"){confirmDelSala=false;renderAdmin();return}
   if(t.id==="delSalaYes"){const s=S(); confirmDelSala=false; if(!s)return;
@@ -404,7 +407,7 @@ document.addEventListener("submit",e=>{
     saveSala(salas[id]); openSala(id); return;
   }
   if(f.id==="salaDatos"){const s=S(); if(!s)return; const n=$("salaNombre").value.trim();
-    if(n) s.nombre=n; s.ubicacion=$("salaUbic").value.trim(); saveSala(s); render(); setStatus("Sala guardada"); return;
+    if(n) s.nombre=n; s.ubicacion=$("salaUbic").value.trim(); saveSala(s); logAct("Cambió el nombre o la ubicación de la sala"); render(); setStatus("Sala guardada"); return;
   }
 });
 document.addEventListener("change",e=>{
@@ -418,7 +421,7 @@ document.addEventListener("change",e=>{
 
 
 // ---------- render ----------
-function render(){renderHead();renderSalas();renderCourses();renderMaterias();renderTrash();renderPlan();renderPanel();renderComentarios();renderHist();renderAdmin();}
+function render(){renderHead();renderSalas();renderCourses();renderMaterias();renderTrash();renderPlan();renderPanel();renderCrono();renderComentarios();renderHist();renderActividad();renderAdmin();}
 function showBanner(){
   const b=$("banner");
   if(readOnly&&loaded&&S()){b.innerHTML=`<b>Modo lectura</b><span>Podés ver esta sala pero no modificarla. Pedile al responsable permiso de edición.</span>`;b.hidden=false;}
@@ -429,6 +432,7 @@ function renderHead(){
   $("salaTitle").textContent=s?s.nombre:"Sala Informática 8013";
   document.title=s?s.nombre:"Sala Informática 8013";
   $("salaSub").textContent=s?`${s.ubicacion?s.ubicacion+" · ":""}${cantPcs()} computadoras${cantDoc()?` + ${cantDoc()} docente${cantDoc()>1?"s":""}`:""} · elegí un curso y una materia, y asigná cada alumno a su máquina`:"Elegí una sala";
+  renderAhora();
 }
 // ---------- menús del costado: salas, cursos y materias ----------
 // Cerrado, cada menú muestra igual lo elegido. Las acciones aparecen solo en el elegido.
@@ -504,25 +508,27 @@ function pcHTML(i,pos,der){
   const who=doc?`<span class="who"><span>Docente</span></span>`:als.length?`<span class="who">${als.map(a=>`<span>${esc(a.nombre)}</span>`).join("")}</span>`:`<span class="who empty">${c?"libre":"—"}</span>`;
   const cnt=als.length>1?`<span class="cnt">${als.length}</span>`:"";
   const cls=`pc ${als.length?"taken":""} ${doc?"docpc":""} ${der?"der":""} st-${x.e}`, st=`style="${pos}"`;
-  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}${comBadge(i)}</span>${cnt}`;
+  const body=`<span class="num">${esc(pcs[i])}</span><span class="pcbody">${who}${badge(i)}${comBadge(i)}${tareaBadge(i)}</span>${cnt}`;
   if(editNums&&!readOnly) return `<div class="${cls}" ${st}><input class="numin" type="text" id="pcnum-${i}" data-pcnum="${i}" value="${esc(pcs[i])}" maxlength="6" aria-label="Número de computadora"><span class="pcbody">${who}</span></div>`;
-  if(readOnly) return `<div class="${cls}" ${st}>${body}</div>`;
   return `<button type="button" class="${cls} ${selPc===i?"sel":""}" ${st} data-pc="${i}" aria-label="Computadora ${doc?"docente ":""}${esc(pcs[i])}, ${ESTADOS[x.e]}, ${doc?"":als.length?als.map(a=>esc(a.nombre)).join(" y "):"libre"}">${body}</button>`;
 }
 function teacherHTML(){
-  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}${comBadge("doc")}</span>`;
-  return readOnly?`<div class="teacher st-${x.e}">${inner}</div>`:`<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
+  const x=est("doc"); const inner=`<span class="num">PC</span><span class="pcbody"><span>Computadora docente</span>${badge("doc")}${comBadge("doc")}${tareaBadge("doc")}</span>`;
+  return `<button type="button" class="teacher st-${x.e} ${selPc==="doc"?"sel":""}" data-pc="doc" aria-label="Computadora docente, ${ESTADOS[x.e]}">${inner}</button>`;
 }
 const pcKeys=()=>Array.from({length:total()},(_,i)=>i).filter(existe).concat(S()&&S().docente?["doc"]:[]);
 function renderStatus(){
   const keys=pcKeys();
   const cnt={ok:0,falla:0,rota:0,reparacion:0}; keys.forEach(k=>cnt[est(k).e]++);
   const probs=keys.filter(k=>est(k).e!=="ok");
-  $("pcStatus").innerHTML=`<div class="legend">${Object.keys(ESTADOS).map(e=>`<span class="lg"><i class="dot st-${e}"></i>${ESTADOS[e]} <b>${cnt[e]}</b></span>`).join("")}</div>
+  const pend=tareas.filter(x=>!x.hecho&&keys.some(k=>String(k)===String(x.pc))).length;
+  $("pcStatus").innerHTML=`<div class="legend">${Object.keys(ESTADOS).map(e=>`<span class="lg"><i class="dot st-${e}"></i>${ESTADOS[e]} <b>${cnt[e]}</b></span>`).join("")}${pend?`<span class="lg">${ic("tareas")}Tareas pendientes <b>${pend}</b></span>`:""}</div>
     ${probs.length?`<ul class="probs">${probs.map(k=>{const x=est(k); return `<li><span class="stbadge st-${x.e}">${ESTADOS[x.e]}</span> <b>PC ${esc(pcName(k))}</b>${x.nota?` · ${esc(x.nota)}`:""}${x.t?` <span class="note">(${fmt(x.t)})</span>`:""}</li>`}).join("")}</ul>`:""}`;
 }
 function estadoHTML(k){
   const x=est(k);
+  if(readOnly) return `<div class="estado"><div class="label">Estado de la computadora</div>
+    <div><span class="stbadge st-${x.e} ${x.e==="ok"?"okbadge":""}">${ESTADOS[x.e]}</span>${x.nota?` · ${esc(x.nota)}`:""}</div></div>`;
   return `<div class="estado"><div class="label">Estado de la computadora</div>
     <div class="seg" role="group" aria-label="Estado">${Object.keys(ESTADOS).map(e=>`<button type="button" data-estado="${e}" aria-pressed="${x.e===e}"><i class="dot st-${e}"></i>${ESTADOS[e]}</button>`).join("")}</div>
     <input type="text" id="estadoNota" maxlength="140" value="${esc(x.nota||"")}" placeholder="Qué le pasa, ej. no anda el mouse" aria-label="Detalle del estado"></div>`;
@@ -549,13 +555,14 @@ function renderPlan(){
   $("editNums").classList.toggle("primary",editNums);
   $("planTitle").textContent=c?"Plano · "+c.nombre+" · "+mat(c).nombre:"Plano";
   $("clearSeats").hidden=readOnly||!c||editNums;
-  $("hint").textContent=readOnly?"":editNums?"Escribí el número o etiqueta que tiene pegada cada computadora. Se usa en todos los cursos de esta sala.":
+  $("hint").textContent=readOnly?"Tocá una computadora para ver su estado, sus tareas y su historial.":editNums?"Escribí el número o etiqueta que tiene pegada cada computadora. Se usa en todos los cursos de esta sala.":
     c?"Tocá una computadora para sumarle alumnos (pueden ser varios por PC) o cambiar su estado. También podés arrastrar un nombre de la lista sobre ella.":"Tocá una computadora para cambiar su estado, o creá un curso para ubicar alumnos.";
   const as=$("assign");
-  if(selPc!==null&&!editNums&&!readOnly){
+  if(selPc===null&&pcHist.unsub){pcHist.unsub(); pcHist={key:null,items:[],unsub:null};}
+  if(selPc!==null&&!editNums){
     const head=`<div class="assignhead"><span>PC <strong>${esc(pcName(selPc))}</strong></span><button type="button" class="ghost" id="assignClose">Cerrar</button></div>`;
     let seats="";
-    if(c&&selPc!=="doc"&&!esDoc(selPc)){
+    if(c&&!readOnly&&selPc!=="doc"&&!esDoc(selPc)){
       const here=atPc(c,selPc);
       const opts=c.alumnos.filter(a=>!here.includes(a)).sort((a,b)=>{const sa=seatOf(c,a.id)!==null, sb=seatOf(c,b.id)!==null; return sa-sb||a.nombre.localeCompare(b.nombre,"es")}).map(a=>{
         const s=seatOf(c,a.id); const tag=s!==null?` (ahora en PC ${pcs[s]})`:"";
@@ -565,7 +572,8 @@ function renderPlan(){
         ${here.length?`<ul class="here">${here.map(a=>`<li><span>${esc(a.nombre)}</span><button type="button" class="ghost danger" data-unseat="${a.id}">Quitar de esta PC</button></li>`).join("")}</ul>`:""}
         ${opts?`<select id="assignSel" aria-label="Sumar alumno a esta computadora"><option value="">+ Sumar alumno a esta PC…</option>${opts}</select>`:`<span class="note">Todos los alumnos del curso ya están en esta PC.</span>`}`;
     }
-    as.innerHTML=head+seats+estadoHTML(selPc)+pcComsHTML(selPc);
+    verHistPc(selPc);
+    as.innerHTML=head+seats+estadoHTML(selPc)+tareasHTML(selPc)+pcComsHTML(selPc)+pcHistHTML(selPc);
     as.hidden=false;
   } else as.hidden=true;
 }
@@ -586,6 +594,7 @@ function renderPanel(){
     <p class="note" style="margin:-6px 0 0">Podés pegar varios nombres, uno por línea o separados por coma.</p>`)+`
     <p class="note" style="margin:0">Ubicación en <b>${esc(mat(c).nombre)}</b>. Los alumnos son los mismos en todas las materias del curso.</p>
     <div class="counts"><span><b>${c.alumnos.length}</b> alumnos</span><span><b>${sentados}</b> ubicados</span><span><b>${c.alumnos.length-sentados}</b> sin PC</span></div>
+    ${c.editadoEn?`<p class="note lastedit">Último cambio: ${esc(c.editadoPor||"—")} · ${fmt(c.editadoEn)}</p>`:""}
     <ul class="students">${list.length?list.map(a=>studentHTML(c,a)).join(""):`<li class="empty-state"><span>Sin alumnos todavía.${readOnly?"":" Añadí el primero arriba."}</span></li>`}</ul>`;
 }
 function studentHTML(c,a){
@@ -643,7 +652,8 @@ document.addEventListener("submit",e=>{
   if(e.target.id!=="comForm")return; e.preventDefault();
   const texto=$("comTexto").value.trim(), pc=$("comPc").value, sid=salaId; if(!texto||!S())return;
   db.collection(base()+"/comentarios").add({texto,autor:currentEmail,t:Date.now(),pc,pcNombre:pc?pcName(pc==="doc"?"doc":+pc):"",resuelto:false,resueltoPor:"",resueltoEn:0})
-    .then(()=>{toSync.add(sid); planilla(); setStatus("Comentario guardado");})
+    .then(()=>{toSync.add(sid); planilla(); setStatus("Comentario guardado");
+      logAct(`Comentó ${pc?"sobre la PC "+pcName(pc==="doc"?"doc":+pc):"sobre la sala"}: «${texto.length>80?texto.slice(0,80)+"…":texto}»`,pc,"comentario");})
     .catch(err=>setStatus("No se pudo guardar el comentario ("+(err&&(err.code||err.message))+")."));
   $("comTexto").value="";
 });
@@ -653,10 +663,216 @@ document.addEventListener("click",e=>{
   if(t.dataset.comdel){confirmDelCom=t.dataset.comdel; render(); return}
   if(t.dataset.comdelno){confirmDelCom=null; render(); return}
   if(t.dataset.comdelyes){const id=t.dataset.comdelyes, sid=salaId; confirmDelCom=null;
-    db.doc(base()+"/comentarios/"+id).delete().then(()=>{toSync.add(sid); planilla();}).catch(writeFailed); return}
+    const c=comentarios.find(x=>x.id===id);
+    db.doc(base()+"/comentarios/"+id).delete().then(()=>{toSync.add(sid); planilla(); logAct(`Borró un comentario de ${c?c.autor:"alguien"}`,c?c.pc:"","comentario");}).catch(writeFailed); return}
   if(t.dataset.comres&&!readOnly){const c=comentarios.find(x=>x.id===t.dataset.comres), sid=salaId; if(!c)return;
     const r=!c.resuelto, data=Object.assign({},c,{resuelto:r,resueltoPor:r?currentEmail:"",resueltoEn:r?Date.now():0}); delete data.id;
-    db.doc(base()+"/comentarios/"+c.id).set(data).then(()=>{toSync.add(sid); planilla();}).catch(writeFailed); return}
+    db.doc(base()+"/comentarios/"+c.id).set(data).then(()=>{toSync.add(sid); planilla(); logAct(`${r?"Marcó como resuelto":"Reabrió"} un comentario de ${c.autor}`,c.pc,"comentario");}).catch(writeFailed); return}
+});
+
+// ---------- actividad: quién hizo cada cambio ----------
+// Cada cambio se anota aparte con su autor; nadie lo puede modificar (ver firestore.rules).
+let actividad=[], showAct=false, actFiltro="";
+function logAct(que,pc,tipo){
+  if(!db||!salaId||!currentEmail)return;
+  db.collection(base()+"/actividad").add({t:Date.now(),autor:currentEmail,que:String(que).slice(0,300),pc:pc==null?"":String(pc),tipo:tipo||""}).catch(()=>{});
+}
+function renderActividad(){
+  $("actBtn").hidden=!S();
+  $("actBtn").setAttribute("aria-expanded",String(showAct));
+  const box=$("actividad"); box.hidden=!showAct||!S(); if(box.hidden)return;
+  const personas=[...new Set(actividad.map(a=>a.autor))].sort();
+  const l=actFiltro?actividad.filter(a=>a.autor===actFiltro):actividad;
+  box.innerHTML=`<div class="histtop"><div><h2>Actividad de la sala</h2>
+      <p class="note" style="margin:2px 0 0">Quién hizo cada cambio, con fecha y hora. Se muestran los últimos 300; la planilla guarda más.</p></div>
+      <select id="actFiltro" aria-label="Filtrar por persona"><option value="">Todas las personas</option>${personas.map(x=>`<option value="${esc(x)}" ${x===actFiltro?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
+    <ul class="versions">${l.length?l.map(a=>`<li class="ver"><time>${fmt(a.t)}</time><div><span class="vname">${esc(a.que)}</span><div class="vsum">${esc(a.autor)}</div></div><div></div></li>`).join(""):`<li class="empty-state"><span>Todavía no hay cambios anotados.</span></li>`}</ul>`;
+}
+document.addEventListener("change",e=>{ if(e.target.id==="actFiltro"){actFiltro=e.target.value; renderActividad();} });
+
+// ---------- tareas e historial de cada computadora ----------
+// Las tareas son una lista para tildar a medida que se resuelve cada cosa; queda quién y cuándo.
+let tareas=[], confirmDelTarea=null, verTodoHist=false;
+let pcHist={key:null,items:[],unsub:null};
+const tareasPc=k=>tareas.filter(x=>x.pc===String(k)).sort((a,b)=>(a.hecho-b.hecho)||(b.t-a.t));
+function tareaBadge(k){const n=tareas.filter(x=>!x.hecho&&x.pc===String(k)).length; return n?`<span class="cmt tk" title="${n} ${n>1?"tareas pendientes":"tarea pendiente"}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.tareas}</svg>${n}</span>`:"";}
+function tareasHTML(k){
+  const l=tareasPc(k), pend=l.filter(x=>!x.hecho).length, x=est(k);
+  return `<div class="estado"><div class="label">Tareas · ${l.length?(pend?`${pend} pendiente${pend>1?"s":""}`:"todo resuelto"):"ninguna"}</div>
+    ${l.length?`<ul class="tasks">${l.map(t=>`<li class="task ${t.hecho?"done":""}">
+      <label><input type="checkbox" data-tarea="${t.id}" ${t.hecho?"checked":""} ${readOnly?"disabled":""}><span>${esc(t.texto)}</span></label>
+      ${!readOnly&&(canAdmin||t.autor===currentEmail)?`<button type="button" class="icon danger" data-tareadel="${t.id}" title="Borrar tarea" aria-label="Borrar tarea">${ic("trash")}</button>`:""}
+      <div class="tmeta">Anotada por ${esc(t.autor)} · ${fmt(t.t)}${t.hecho?`<br>Resuelta por ${esc(t.hechoPor)} · ${fmt(t.hechoEn)}`:""}</div>
+      ${confirmDelTarea===t.id?`<div class="confirm">¿Borrar esta tarea? <button type="button" class="danger solid" data-tareadelyes="${t.id}">Borrar</button><button type="button" data-tareadelno="1">Cancelar</button></div>`:""}
+    </li>`).join("")}</ul>`:""}
+    ${!readOnly&&l.length&&!pend&&x.e!=="ok"?`<div class="confirm">Todas las tareas están resueltas. <button type="button" class="primary" data-estado="ok">Marcar la PC como «Funciona»</button></div>`:""}
+    ${readOnly?"":`<form class="addrow" id="tareaForm"><input type="text" id="tareaTexto" maxlength="200" placeholder="Nueva tarea, ej. cambiar el mouse" aria-label="Nueva tarea"><button class="primary" type="submit">${ic("plus")}Agregar</button></form>`}
+  </div>`;
+}
+// el historial de una PC se pide aparte, completo, mientras su ficha está abierta
+function verHistPc(k){
+  if(pcHist.key===String(k))return;
+  if(pcHist.unsub) pcHist.unsub();
+  pcHist={key:String(k),items:[],unsub:null};
+  pcHist.unsub=db.collection(base()+"/actividad").where("pc","==",String(k)).onSnapshot(q=>{
+    if(pcHist.key!==String(k))return;
+    pcHist.items=q.docs.filter(d=>d.exists).map(d=>d.data()).filter(x=>x.tipo!=="asiento").sort((a,b)=>b.t-a.t);
+    remoteRender();
+  },()=>{});
+}
+function pcHistHTML(k){
+  const l=pcHist.key===String(k)?pcHist.items:[], max=verTodoHist?l.length:10;
+  return `<div class="estado"><div class="label">Historial de la PC</div>
+    ${l.length?`<ul class="timeline">${l.slice(0,max).map(x=>`<li><time>${fmt(x.t)}</time><span>${esc(x.que)}</span><span class="tmeta">${esc(x.autor)}</span></li>`).join("")}</ul>
+      ${l.length>max?`<button type="button" class="ghost" id="histPcMas">Ver todo el historial (${l.length})</button>`:""}`:
+      `<p class="note">Todavía no hay movimientos anotados. Desde ahora se guardan los cambios de estado, número, tareas y comentarios.</p>`}
+  </div>`;
+}
+document.addEventListener("submit",e=>{
+  if(e.target.id!=="tareaForm")return; e.preventDefault();
+  const texto=$("tareaTexto").value.trim(), k=selPc, sid=salaId; if(!texto||k===null||readOnly)return;
+  db.collection(base()+"/tareas").add({pc:String(k),pcNombre:pcName(k),texto,autor:currentEmail,t:Date.now(),hecho:false,hechoPor:"",hechoEn:0})
+    .then(()=>{toSync.add(sid); planilla(); setStatus("Tarea anotada"); logAct(`PC ${pcName(k)}: anotó la tarea «${texto}»`,k,"tarea");})
+    .catch(writeFailed);
+  $("tareaTexto").value=""; $("tareaTexto").focus();
+});
+document.addEventListener("change",e=>{
+  const id=e.target.dataset&&e.target.dataset.tarea; if(!id||readOnly)return;
+  const t=tareas.find(x=>x.id===id), sid=salaId; if(!t)return;
+  const h=e.target.checked, data=Object.assign({},t,{hecho:h,hechoPor:h?currentEmail:"",hechoEn:h?Date.now():0}); delete data.id;
+  db.doc(base()+"/tareas/"+id).set(data)
+    .then(()=>{toSync.add(sid); planilla(); logAct(`PC ${pcName(t.pc==="doc"?"doc":+t.pc)}: ${h?"resolvió":"reabrió"} «${t.texto}»`,t.pc,"tarea");})
+    .catch(writeFailed);
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  if(b.dataset.tareadel){confirmDelTarea=b.dataset.tareadel; renderPlan(); return}
+  if(b.dataset.tareadelno){confirmDelTarea=null; renderPlan(); return}
+  if(b.dataset.tareadelyes){const t=tareas.find(x=>x.id===b.dataset.tareadelyes), sid=salaId; confirmDelTarea=null; if(!t)return;
+    db.doc(base()+"/tareas/"+t.id).delete().then(()=>{toSync.add(sid); planilla(); logAct(`PC ${pcName(t.pc==="doc"?"doc":+t.pc)}: borró la tarea «${t.texto}»`,t.pc,"tarea");}).catch(writeFailed); return}
+});
+
+// ---------- cronograma de la sala ----------
+// Horarios fijos por día de la semana: qué curso y materia usa la sala, y con qué docente.
+let crono=[], editBloque=null, confirmDelBloque=false, showCrono=true;
+try{showCrono=localStorage.getItem("aula-crono")!=="0"}catch(_){}
+const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+const aMin=h=>{const [a,b]=String(h).split(":").map(Number); return a*60+(b||0);};
+const ahoraMin=()=>{const d=new Date(); return {dia:d.getDay(),min:d.getHours()*60+d.getMinutes()};};
+const cursoDe=b=>cursos[b.curso]&&!cursos[b.curso].borrado?cursos[b.curso]:null;
+const nombreBloque=b=>{const c=cursoDe(b), m=c&&c.materias.find(x=>x.id===b.materia); return {curso:c?c.nombre:b.cursoNombre||"Curso", materia:m?m.nombre:b.materiaNombre||""};};
+const colorDe=b=>{const i=visibles().findIndex(c=>c.id===b.curso); return i<0?5:i%6;};
+function usoAhora(){
+  const n=ahoraMin(), en=crono.find(b=>b.dia===n.dia&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta));
+  let prox=null;
+  for(let k=0;k<7&&!prox;k++){const dia=(n.dia+k)%7;
+    const l=crono.filter(b=>b.dia===dia&&(k>0||aMin(b.desde)>n.min)).sort((a,b)=>aMin(a.desde)-aMin(b.desde));
+    if(l.length) prox={b:l[0],k};}
+  return {en,prox};
+}
+function renderAhora(){
+  const el=$("salaAhora");
+  el.hidden=!S()||!loaded||!crono.length; if(el.hidden)return;
+  const {en,prox}=usoAhora();
+  const cuando=p=>p.k===0?"hoy":p.k===1?"mañana":"el "+DIAS[p.b.dia].toLowerCase();
+  if(en){const nb=nombreBloque(en);
+    el.innerHTML=`<span class="dot uso"></span>En uso ahora: <button type="button" class="linklike" data-bloquego="${en.id}">${esc(nb.curso)} · ${esc(nb.materia)}</button> hasta las ${en.hasta}${en.docente?` · ${esc(en.docente)}`:""}`;}
+  else el.innerHTML=`<span class="dot libre"></span>Libre ahora${prox?` · próximo: <button type="button" class="linklike" data-bloquego="${prox.b.id}">${esc(nombreBloque(prox.b).curso)} · ${esc(nombreBloque(prox.b).materia)}</button> ${cuando(prox)} a las ${prox.b.desde}`:""}`;
+}
+setInterval(()=>{ if(S()&&loaded){renderAhora(); if(showCrono&&!editBloque) renderCrono();} },60000);
+function cronoFormHTML(){
+  const nuevo=editBloque==="nuevo", b=nuevo?{dia:Math.min(6,Math.max(1,new Date().getDay())),desde:"08:00",hasta:"09:20",curso:current||"",materia:course()?mat(course()).id:"",docente:"",nota:""}:crono.find(x=>x.id===editBloque);
+  if(!b)return "";
+  const cs=visibles(), c=cursos[b.curso]&&!cursos[b.curso].borrado?cursos[b.curso]:cs[0];
+  return `<form class="cronoform" id="cronoForm" data-id="${nuevo?"":b.id}">
+    <label>Día<select id="cbDia">${[1,2,3,4,5,6].map(d=>`<option value="${d}" ${b.dia===d?"selected":""}>${DIAS[d]}</option>`).join("")}</select></label>
+    <label>Desde<input type="time" id="cbDesde" value="${b.desde}" step="300" required></label>
+    <label>Hasta<input type="time" id="cbHasta" value="${b.hasta}" step="300" required></label>
+    <label>Curso<select id="cbCurso">${cs.map(x=>`<option value="${x.id}" ${c&&x.id===c.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select></label>
+    <label>Materia<select id="cbMat">${c?c.materias.map(m=>`<option value="${m.id}" ${m.id===b.materia?"selected":""}>${esc(m.nombre)}</option>`).join(""):""}</select></label>
+    <label>Docente<input type="text" id="cbDoc" value="${esc(b.docente||"")}" maxlength="80" placeholder="Quién da la clase"></label>
+    <label class="wide">Nota<input type="text" id="cbNota" value="${esc(b.nota||"")}" maxlength="140" placeholder="Opcional, ej. cada 15 días"></label>
+    <div class="cfacts">
+      ${nuevo?"":confirmDelBloque?`<button type="button" class="danger solid" id="cbDelYes">Sí, borrar este horario</button>`:`<button type="button" class="ghost danger" id="cbDel">${ic("trash")}Borrar</button>`}
+      <span style="flex:1"></span><button type="button" class="ghost" id="cbCancel">Cancelar</button><button class="primary" type="submit">${ic("check")}Guardar</button>
+    </div>
+    <p class="warn" id="cbMsg" hidden></p>
+    ${nuevo?"":`<p class="note">Cargado por ${esc(b.autor||"—")} · ${fmt(b.t||0)}${b.editadoPor&&b.editadoEn!==b.t?` · último cambio por ${esc(b.editadoPor)} · ${fmt(b.editadoEn)}`:""}</p>`}
+  </form>`;
+}
+function renderCrono(){
+  const box=$("crono"), s=S();
+  box.hidden=!s||!loaded; if(box.hidden)return;
+  const head=`<div class="histtop"><div><h2>Cronograma de la sala <button type="button" class="ghost" id="cronoToggle" aria-expanded="${showCrono}">${showCrono?"Ocultar":"Mostrar"}</button></h2>
+      <p class="note" style="margin:2px 0 0">Quién usa ${esc(s.nombre)} cada día. Tocá un horario para ver ese curso y materia en el plano; los espacios vacíos son horarios libres.</p></div>
+      ${readOnly||!showCrono?"":visibles().length?`<button type="button" class="primary" id="cbNuevo">${ic("plus")}Agregar horario</button>`:`<span class="note">Creá un curso para cargar horarios.</span>`}</div>`;
+  if(!showCrono){box.innerHTML=head; return;}
+  const n=ahoraMin(), dias=[1,2,3,4,5].concat(crono.some(b=>b.dia===6)?[6]:[]).concat(crono.some(b=>b.dia===0)?[0]:[]);
+  const ini=Math.floor(Math.min(7*60+30,...crono.map(b=>aMin(b.desde)))/60)*60;
+  const fin=Math.ceil(Math.max(18*60,...crono.map(b=>aMin(b.hasta)))/60)*60, PX=0.9;
+  const horas=[]; for(let h=ini;h<=fin;h+=60) horas.push(h);
+  const col=d=>{
+    const l=crono.filter(b=>b.dia===d).sort((a,b)=>aMin(a.desde)-aMin(b.desde)), hoy=d===n.dia;
+    return `<div class="cday ${hoy?"hoy":""}"><div class="cdh">${DIAS[d]}${hoy?" · hoy":""}</div>
+      <div class="ccol" style="--colh:${(fin-ini)*PX}px">
+        ${hoy&&n.min>=ini&&n.min<=fin?`<div class="cnow" style="--top:${(n.min-ini)*PX}px" title="Ahora"></div>`:""}
+        ${l.length?"":`<p class="note cfree">Libre todo el día</p>`}
+        ${l.map(b=>{const nb=nombreBloque(b), ahora=hoy&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta);
+          return `<div class="cb c${colorDe(b)} ${ahora?"now":""}" style="--top:${(aMin(b.desde)-ini)*PX}px;--h:${Math.max(30,(aMin(b.hasta)-aMin(b.desde))*PX)}px">
+            <button type="button" class="cbpick" data-bloquego="${b.id}" title="${esc(`${b.desde}–${b.hasta} · ${nb.curso} · ${nb.materia}${b.docente?" · "+b.docente:""}${b.nota?" · "+b.nota:""}`)}">
+              <time>${b.desde}–${b.hasta}</time><b>${esc(nb.curso)}</b><span>${esc(nb.materia)}</span>${b.docente?`<small>${esc(b.docente)}</small>`:""}</button>
+            ${readOnly?"":`<button type="button" class="icon cbedit" data-bloqueedit="${b.id}" title="Editar horario" aria-label="Editar horario">${ic("edit")}</button>`}
+          </div>`;}).join("")}
+      </div></div>`;
+  };
+  box.innerHTML=head+(editBloque&&!readOnly?cronoFormHTML():"")+
+    `<div class="cweek" style="--dias:${dias.length}">
+      <div class="chours"><div class="cdh">&nbsp;</div><div class="ccol" style="--colh:${(fin-ini)*PX}px">${horas.map(h=>`<span style="--top:${(h-ini)*PX}px">${String(h/60).padStart(2,"0")}:00</span>`).join("")}</div></div>
+      ${dias.map(col).join("")}
+    </div>`;
+}
+function irABloque(id){
+  const b=crono.find(x=>x.id===id); if(!b)return;
+  if(!cursoDe(b)){setStatus("Ese curso ya no existe o está en la papelera.");return}
+  current=b.curso; if(b.materia&&cursoDe(b).materias.some(m=>m.id===b.materia)) pickMat(b.curso,b.materia);
+  try{localStorage.setItem("aula-curso-"+salaId,current)}catch(_){}
+  selPc=null; render(); $("planSec").scrollIntoView({behavior:"smooth",block:"start"});
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  if(b.dataset.bloquego){irABloque(b.dataset.bloquego);return}
+  if(b.id==="cronoToggle"){showCrono=!showCrono; try{localStorage.setItem("aula-crono",showCrono?"1":"0")}catch(_){} renderCrono(); return}
+  if(readOnly)return;
+  if(b.id==="cbNuevo"){editBloque="nuevo"; confirmDelBloque=false; renderCrono(); $("cbDia").focus(); return}
+  if(b.dataset.bloqueedit){editBloque=b.dataset.bloqueedit; confirmDelBloque=false; renderCrono(); $("cronoForm").scrollIntoView({block:"nearest"}); return}
+  if(b.id==="cbCancel"){editBloque=null; renderCrono(); return}
+  if(b.id==="cbDel"){confirmDelBloque=true; renderCrono(); return}
+  if(b.id==="cbDelYes"){const x=crono.find(y=>y.id===editBloque), sid=salaId; editBloque=null; confirmDelBloque=false; if(!x){renderCrono();return}
+    const nb=nombreBloque(x);
+    db.doc(base()+"/cronograma/"+x.id).delete().then(()=>{toSync.add(sid); planilla(); logAct(`Sacó del cronograma: ${DIAS[x.dia]} ${x.desde}–${x.hasta} · ${nb.curso} · ${nb.materia}`,"","cronograma");}).catch(writeFailed);
+    renderCrono(); return}
+});
+document.addEventListener("change",e=>{
+  if(e.target.id!=="cbCurso")return;
+  const c=cursos[e.target.value]; $("cbMat").innerHTML=c?c.materias.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join(""):"";
+});
+document.addEventListener("submit",e=>{
+  if(e.target.id!=="cronoForm")return; e.preventDefault(); if(readOnly)return;
+  const f=e.target, id=f.dataset.id||uid(), viejo=crono.find(x=>x.id===f.dataset.id), sid=salaId;
+  const dia=+$("cbDia").value, desde=$("cbDesde").value, hasta=$("cbHasta").value, curso=$("cbCurso").value, materia=$("cbMat").value;
+  const msg=t=>{const m=$("cbMsg"); m.textContent=t; m.hidden=false;};
+  if(!/^\d\d:\d\d$/.test(desde)||!/^\d\d:\d\d$/.test(hasta)) return msg("Completá el horario de inicio y de fin.");
+  if(aMin(hasta)<=aMin(desde)) return msg("La hora de fin tiene que ser posterior a la de inicio.");
+  const choca=crono.find(x=>x.id!==id&&x.dia===dia&&aMin(x.desde)<aMin(hasta)&&aMin(desde)<aMin(x.hasta));
+  if(choca){const nb=nombreBloque(choca); return msg(`Se superpone con ${nb.curso} · ${nb.materia} (${choca.desde}–${choca.hasta}). La sala no puede estar ocupada dos veces.`);}
+  const c=cursos[curso], m=c&&c.materias.find(x=>x.id===materia), ahora=Date.now();
+  const data={dia,desde,hasta,curso,materia,cursoNombre:c?c.nombre:"",materiaNombre:m?m.nombre:"",docente:$("cbDoc").value.trim(),nota:$("cbNota").value.trim(),
+    autor:viejo?viejo.autor:currentEmail,t:viejo?viejo.t:ahora,editadoPor:currentEmail,editadoEn:ahora};
+  db.doc(base()+"/cronograma/"+id).set(data)
+    .then(()=>{toSync.add(sid); planilla(); setStatus("Horario guardado");
+      logAct(`${viejo?"Cambió en el cronograma":"Agregó al cronograma"}: ${DIAS[dia]} ${desde}–${hasta} · ${data.cursoNombre} · ${data.materiaNombre}${data.docente?" · "+data.docente:""}`,"","cronograma");})
+    .catch(writeFailed);
+  editBloque=null; renderCrono();
 });
 
 function renderHist(){
@@ -678,82 +894,98 @@ function renderHist(){
 }
 
 // ---------- acciones ----------
-function assign(pc,aid){ if(!aid)return; changeCourse(current,c=>{removeFromSeats(c,aid);const s=mat(c).asientos;(s[pc]=s[pc]||[]).push(aid);}); }
+function assign(pc,aid){ if(!aid)return; const c0=course(), a=c0&&c0.alumnos.find(x=>x.id===aid);
+  changeCourse(current,c=>{removeFromSeats(c,aid);const s=mat(c).asientos;(s[pc]=s[pc]||[]).push(aid);});
+  if(c0&&a) logAct(`Ubicó a ${a.nombre} en la PC ${pcs[pc]} (${c0.nombre} · ${mat(c0).nombre})`,pc,"asiento"); }
 
 document.addEventListener("click",e=>{
   const t=e.target.closest("button"); if(!t)return;
-  if(t.id==="undoBtn"){const f=undoFn; undoFn=null; $("toast").hidden=true; if(f){autoSnap();f();} return}
+  if(t.id==="undoBtn"){const f=undoFn; undoFn=null; $("toast").hidden=true; if(f){autoSnap();f();logAct("Deshizo: "+undoMsg);} return}
   if(t.dataset.sala){cerrarEnMovil(t);openSala(t.dataset.sala);return}
   if(t.dataset.course){cerrarEnMovil(t);current=t.dataset.course;selPc=null;editingStudent=confirmDelStudent=null;renamingCourse=confirmDelCourse=renamingMat=false;
     try{localStorage.setItem("aula-curso-"+salaId,current)}catch(_){} render();return;}
   if(t.dataset.mat){cerrarEnMovil(t);pickMat(current,t.dataset.mat);selPc=null;renamingMat=false;$("clearConfirm").hidden=true;render();return}
   if(t.id==="histBtn"){showHist=!showHist;confirmRestore=confirmDelVer=null;renderHist();return}
+  if(t.id==="actBtn"){showAct=!showAct;renderActividad();return}
   if(t.dataset.restore){confirmRestore=t.dataset.restore;confirmDelVer=null;renderHist();return}
   if(t.dataset.delver){confirmDelVer=t.dataset.delver;confirmRestore=null;renderHist();return}
   if(t.dataset.histcancel){confirmRestore=confirmDelVer=null;renderHist();return}
   if(t.dataset.restoreyes){restore(t.dataset.restoreyes);return}
   if(t.dataset.delveryes){confirmDelVer=null;db.doc(base()+"/historial/"+t.dataset.delveryes).delete().catch(writeFailed);return}
   if(t.id==="trashBtn"){showTrash=!showTrash;confirmPurge=null;render();return}
-  if(t.dataset.recover){const id=t.dataset.recover; changeCourse(id,c=>{c.borrado=false;c.borradoEn=0;}); current=id; if(!papelera().length) showTrash=false; render(); setStatus("Curso recuperado"); return}
+  if(t.dataset.recover){const id=t.dataset.recover; changeCourse(id,c=>{c.borrado=false;c.borradoEn=0;}); logAct(`Recuperó el curso ${cursos[id]?cursos[id].nombre:""} de la papelera`); current=id; if(!papelera().length) showTrash=false; render(); setStatus("Curso recuperado"); return}
   if(t.dataset.purge){confirmPurge=t.dataset.purge;renderTrash();return}
   if(t.dataset.purgeno){confirmPurge=null;renderTrash();return}
   if(t.dataset.purgeyes){const id=t.dataset.purgeyes, c=cursos[id];
     // guarda el curso en el historial antes de borrarlo del todo
     const s={pcs:pcs.slice(),cursos:visibles().concat([c]).map(x=>Object.assign({id:x.id},clone(courseBody(x)),{borrado:false}))};
     db.collection(base()+"/historial").add({t:Date.now(),nota:`Antes de borrar para siempre «${c.nombre}»`,tipo:"auto",resumen:resumen(s),estado:JSON.stringify(s)}).catch(()=>{});
+    logAct(`Borró para siempre el curso ${c.nombre}`);
     delete cursos[id]; markDirty("c:"+id); confirmPurge=null; if(!papelera().length) showTrash=false; render(); return}
-  if(readOnly)return;
-  if(t.dataset.estado){const k=selPc; if(k===null)return; const prev=est(k); const e=t.dataset.estado; if(e==='ok') delete estados[k]; else estados[k]={e,nota:prev.nota||'',t:Date.now()}; markDirty('config'); renderPlan(); renderPanel(); return;}
-  if(t.dataset.pc!==undefined){const i=t.dataset.pc==='doc'?'doc':+t.dataset.pc; selPc=selPc===i?null:i; renderPlan(); if(selPc!==null){const s=$("assignSel"); s&&s.focus();} return;}
+  if(t.dataset.pc!==undefined){const i=t.dataset.pc==='doc'?'doc':+t.dataset.pc; selPc=selPc===i?null:i; verTodoHist=false; renderPlan(); if(selPc!==null){const s=$("assignSel"); s&&s.focus();} return;}
   if(t.id==="assignClose"){selPc=null;renderPlan();return}
+  if(t.id==="histPcMas"){verTodoHist=true;renderPlan();return}
+  if(readOnly)return;
+  if(t.dataset.estado){const k=selPc; if(k===null)return; const prev=est(k); const e=t.dataset.estado; if(e==='ok') delete estados[k]; else estados[k]={e,nota:prev.nota||'',t:Date.now()}; markDirty('config');
+    if(prev.e!==e) logAct(`PC ${pcName(k)}: ${ESTADOS[prev.e]} → ${ESTADOS[e]}`,k,"estado");
+    renderPlan(); renderPanel(); return;}
   if(t.id==="editNums"){editNums=!editNums;selPc=null;renderPlan();return}
   if(t.id==="clearSeats"){$("clearConfirm").hidden=false;return}
   if(t.id==="clearNo"){$("clearConfirm").hidden=true;return}
   if(t.id==="clearYes"){const c=course(); $("clearConfirm").hidden=true; if(!c)return;
     const mn=mat(c).nombre;
     snapshotVersion(`Antes de vaciar asientos de ${c.nombre} · ${mn}`,"auto");
-    changeCourse(c.id,x=>{mat(x).asientos={};},`Asientos de ${c.nombre} · ${mn} vaciados`); return}
+    changeCourse(c.id,x=>{mat(x).asientos={};},`Asientos de ${c.nombre} · ${mn} vaciados`); logAct(`Vació los asientos de ${c.nombre} · ${mn}`,"","asiento"); return}
   if(t.id==="renameMatBtn"){renamingMat=true;renderMaterias();const i=$("matNameIn");i.focus();i.select();return}
   if(t.id==="renameMatNo"){renamingMat=false;renderMaterias();return}
   if(t.id==="delMatBtn"){const c=course(); if(!c||c.materias.length<2)return; const m=mat(c); selPc=null;
     snapshotVersion(`Antes de borrar la materia ${m.nombre} de ${c.nombre}`,"auto");
-    changeCourse(c.id,x=>{x.materias=x.materias.filter(y=>y.id!==m.id);},`Materia «${m.nombre}» borrada`); return}
+    changeCourse(c.id,x=>{x.materias=x.materias.filter(y=>y.id!==m.id);},`Materia «${m.nombre}» borrada`); logAct(`Borró la materia ${m.nombre} de ${c.nombre}`); return}
   if(t.id==="renameBtn"){renamingCourse=true;confirmDelCourse=false;renderCourses();const i=$("courseNameIn");i.focus();i.select();return}
   if(t.id==="renameNo"){renamingCourse=false;renderCourses();return}
   if(t.id==="delCourseBtn"){confirmDelCourse=true;renderCourses();return}
   if(t.id==="delCourseNo"){confirmDelCourse=false;renderCourses();return}
   if(t.id==="delCourseYes"){const c=course(); confirmDelCourse=false; selPc=null;
     snapshotVersion(`Antes de borrar el curso ${c.nombre}`,"auto");
-    changeCourse(c.id,x=>{x.borrado=true;x.borradoEn=Date.now();},`«${c.nombre}» se mandó a la papelera`);
+    changeCourse(c.id,x=>{x.borrado=true;x.borradoEn=Date.now();},`«${c.nombre}» se mandó a la papelera`); logAct(`Mandó el curso ${c.nombre} a la papelera`);
     current=visibles()[0]?.id||null; render(); return}
   if(t.dataset.edit){editingStudent=t.dataset.edit;confirmDelStudent=null;renderPanel();const i=$("edit-"+editingStudent);i.focus();i.select();return}
   if(t.dataset.del){confirmDelStudent=t.dataset.del;editingStudent=null;renderPanel();return}
   if(t.dataset.delno){confirmDelStudent=null;renderPanel();return}
   if(t.dataset.delyes){const id=t.dataset.delyes; const a=course().alumnos.find(x=>x.id===id); confirmDelStudent=null;
-    changeCourse(current,c=>{c.alumnos=c.alumnos.filter(x=>x.id!==id);removeFromSeats(c,id,true);},`${a?a.nombre:"Alumno"} borrado`); return}
-  if(t.dataset.unseat){const id=t.dataset.unseat; changeCourse(current,c=>removeFromSeats(c,id)); return}
+    changeCourse(current,c=>{c.alumnos=c.alumnos.filter(x=>x.id!==id);removeFromSeats(c,id,true);},`${a?a.nombre:"Alumno"} borrado`);
+    if(a) logAct(`Borró a ${a.nombre} de ${course()?course().nombre:"el curso"}`); return}
+  if(t.dataset.unseat){const id=t.dataset.unseat, c0=course(), a=c0&&c0.alumnos.find(x=>x.id===id), k=c0&&seatOf(c0,id);
+    changeCourse(current,c=>removeFromSeats(c,id));
+    if(a&&k!==null) logAct(`Quitó a ${a.nombre} de la PC ${pcs[k]} (${c0.nombre} · ${mat(c0).nombre})`,k,"asiento"); return}
 });
 
 document.addEventListener("submit",e=>{
   e.preventDefault(); if(readOnly)return; const f=e.target;
-  if(f.id==="saveVersion"){const n=$("versionName").value.trim()||"Versión guardada"; snapshotVersion(n,"manual"); $("versionName").value=""; setStatus("Versión guardada"); return;}
+  if(f.id==="saveVersion"){const n=$("versionName").value.trim()||"Versión guardada"; snapshotVersion(n,"manual"); logAct(`Guardó la versión «${n}»`); $("versionName").value=""; setStatus("Versión guardada"); return;}
   if(f.id==="newCourse"){const v=$("newCourseName").value.trim(); if(!v)return;
     autoSnap(); const id=uid(); cursos[id]={id,nombre:v,creado:Date.now(),alumnos:[],materias:[{id:uid(),nombre:"General",asientos:{}}],borrado:false,borradoEn:0};
-    markDirty("c:"+id); current=id; selPc=null; render(); $("newStudent")&&$("newStudent").focus(); return;}
+    markDirty("c:"+id); logAct(`Creó el curso ${v}`); current=id; selPc=null; render(); $("newStudent")&&$("newStudent").focus(); return;}
   if(f.id==="addStudent"){const names=$("newStudent").value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean); if(!names.length)return;
-    changeCourse(current,c=>names.forEach(n=>c.alumnos.push({id:uid(),nombre:n}))); $("newStudent").focus(); return;}
+    changeCourse(current,c=>names.forEach(n=>c.alumnos.push({id:uid(),nombre:n})));
+    logAct(`Agregó ${names.length===1?"a "+names[0]:names.length+" alumnos"} a ${course().nombre}`); $("newStudent").focus(); return;}
   if(f.id==="newMat"){const v=$("newMatName").value.trim(); if(!v||!course())return; const mid=uid();
-    changeCourse(current,c=>c.materias.push({id:mid,nombre:v,asientos:{}})); pickMat(current,mid); selPc=null; render(); return;}
-  if(f.id==="renameMat"){const v=$("matNameIn").value.trim(); renamingMat=false; if(v) changeCourse(current,c=>{mat(c).nombre=v}); else render(); return;}
-  if(f.id==="renameCourse"){const v=$("courseNameIn").value.trim(); renamingCourse=false; if(v) changeCourse(current,c=>{c.nombre=v}); else render(); return;}
+    changeCourse(current,c=>c.materias.push({id:mid,nombre:v,asientos:{}})); logAct(`Creó la materia ${v} en ${course().nombre}`); pickMat(current,mid); selPc=null; render(); return;}
+  if(f.id==="renameMat"){const v=$("matNameIn").value.trim(), antes=course()&&mat(course()).nombre; renamingMat=false;
+    if(v&&v!==antes){changeCourse(current,c=>{mat(c).nombre=v}); logAct(`Renombró la materia ${antes} como ${v} (${course().nombre})`);} else render(); return;}
+  if(f.id==="renameCourse"){const v=$("courseNameIn").value.trim(), antes=course()&&course().nombre; renamingCourse=false;
+    if(v&&v!==antes){changeCourse(current,c=>{c.nombre=v}); logAct(`Renombró el curso ${antes} como ${v}`);} else render(); return;}
   if(f.dataset.editform){const id=f.dataset.editform; const v=$("edit-"+id).value.trim(); editingStudent=null;
-    if(v) changeCourse(current,c=>{const a=c.alumnos.find(x=>x.id===id); if(a)a.nombre=v;}); else render(); return;}
+    const a=course()&&course().alumnos.find(x=>x.id===id), antes=a&&a.nombre;
+    if(v&&v!==antes){changeCourse(current,c=>{const a=c.alumnos.find(x=>x.id===id); if(a)a.nombre=v;}); logAct(`Renombró a ${antes} como ${v} (${course().nombre})`);} else render(); return;}
 });
 
 document.addEventListener("change",e=>{
   if(e.target.id==="estadoNota"&&selPc!==null&&!readOnly){const k=selPc, v=e.target.value.trim(); const x=est(k);
     if(x.e==="ok"){ if(v){estados[k]={e:"falla",nota:v,t:Date.now()};} } else estados[k]=Object.assign({},x,{nota:v,t:Date.now()});
+    if(v!==(x.nota||"")) logAct(`PC ${pcName(k)}: ${v?`detalle «${v}»`:"borró el detalle"}${x.e==="ok"&&v?" (pasa a Con fallas)":""}`,k,"estado");
     markDirty("config"); renderPlan(); renderPanel(); return;}
+  if(e.target.dataset&&e.target.dataset.pcnum!==undefined&&!readOnly){const i=+e.target.dataset.pcnum; logAct(`Cambió el número de una PC a «${pcs[i]}»`,i,"numero"); return;}
   if(e.target.id==="assignSel"&&e.target.value){assign(selPc,e.target.value); const s=$("assignSel"); s&&s.focus();}
 });
 document.addEventListener("input",e=>{
@@ -761,7 +993,7 @@ document.addEventListener("input",e=>{
   autoSnap(); pcs[+i]=e.target.value.trim()||String(+i+1); markDirty("config");
 });
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape"){selPc=null;editingStudent=null;confirmDelStudent=null;renamingCourse=false;confirmDelCourse=false;renamingMat=false;confirmPurge=null;confirmDelSala=false;render();}
+  if(e.key==="Escape"){selPc=null;editBloque=null;editingStudent=null;confirmDelStudent=null;renamingCourse=false;confirmDelCourse=false;renamingMat=false;confirmPurge=null;confirmDelSala=false;render();}
 });
 document.addEventListener("paste",e=>{
   if(e.target.id!=="newStudent")return;
@@ -799,6 +1031,8 @@ async function openSala(id){
   while(dirty.size||flushP) await flush();   // lo pendiente se guarda en la sala anterior
   unsubs.forEach(f=>f()); unsubs=[];
   salaId=id; try{if(id) localStorage.setItem("aula-sala",id)}catch(_){}
+  if(pcHist.unsub) pcHist.unsub(); pcHist={key:null,items:[],unsub:null};
+  actividad=[]; tareas=[]; crono=[]; editBloque=null; confirmDelTarea=null; confirmDelBloque=false; actFiltro="";
   cursos={}; estados={}; pcs=normPcs([]); versiones=[]; comentarios=[]; confirmDelCom=null; lastAuto=0; current=null; selPc=null; editNums=false;
   editingStudent=confirmDelStudent=null; renamingCourse=confirmDelCourse=renamingMat=confirmDelSala=false; showTrash=false; confirmPurge=null;
   confirmRestore=confirmDelVer=null; layoutDraft=null; importData=null; adminMsg=""; loaded=false;
@@ -824,6 +1058,21 @@ async function openSala(id){
   unsubs.push(db.collection(base()+"/comentarios").orderBy("t","desc").limit(300).onSnapshot(q=>{
     if(salaId!==id)return;
     comentarios=q.docs.filter(d=>d.exists).map(d=>{const x=d.data(); return Object.assign({id:d.id,pc:""},x,{pc:x.pc==null?"":String(x.pc)});});
+    if(loaded) remoteRender();
+  },()=>{}));
+  unsubs.push(db.collection(base()+"/actividad").orderBy("t","desc").limit(300).onSnapshot(q=>{
+    if(salaId!==id)return;
+    actividad=q.docs.filter(d=>d.exists).map(d=>Object.assign({id:d.id},d.data()));
+    renderActividad();
+  },()=>{}));
+  unsubs.push(db.collection(base()+"/tareas").onSnapshot(q=>{
+    if(salaId!==id)return;
+    tareas=q.docs.filter(d=>d.exists).map(d=>{const x=d.data(); return Object.assign({id:d.id},x,{pc:String(x.pc)});});
+    if(loaded) remoteRender();
+  },()=>{}));
+  unsubs.push(db.collection(base()+"/cronograma").onSnapshot(q=>{
+    if(salaId!==id)return;
+    crono=q.docs.filter(d=>d.exists).map(d=>Object.assign({id:d.id},d.data())).filter(b=>b.dia>=0&&b.dia<=6&&/^\d\d:\d\d$/.test(b.desde)&&/^\d\d:\d\d$/.test(b.hasta));
     if(loaded) remoteRender();
   },()=>{}));
   unsubs.push(db.collection(base()+"/historial").orderBy("t","desc").limit(200).onSnapshot(q=>{
