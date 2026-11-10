@@ -143,6 +143,8 @@ Los lectores también pueden abrir la ficha, solo para mirar.
 
 Debajo del plano está el **Cronograma**: los horarios fijos de cada día, con curso, materia y docente. Los editores agregan y cambian horarios con **Agregar horario** o con el lápiz de cada uno; el plano no deja cargar dos horarios que se superpongan. Tocando un horario, el plano pasa a ese curso y materia.
 
+**Cursos que se turnan semana por medio** (por ejemplo 6to B y 6to C, mismo día y hora): en cada horario elegí **Frecuencia: Cada 2 semanas** y en **¿Cuándo le toca?** marcá *Esta semana* en uno y *La semana que viene* en el otro. Los dos comparten el lugar en el cronograma; arriba podés mirar **Esta semana** o **La semana que viene**, y el que no le toca se ve atenuado. El aviso «en uso ahora» y el «próximo» ya tienen en cuenta a quién le toca.
+
 Debajo del nombre de la sala se ve siempre si está **en uso ahora** (y hasta qué hora) o **libre**, y cuál es el próximo horario.
 
 ## Quién hizo cada cambio

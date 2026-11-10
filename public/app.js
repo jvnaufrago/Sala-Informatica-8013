@@ -784,19 +784,31 @@ document.addEventListener("click",e=>{
 
 // ---------- cronograma de la sala ----------
 // Horarios fijos por día de la semana: qué curso y materia usa la sala, y con qué docente.
-let crono=[], editBloque=null, confirmDelBloque=false, showCrono=true;
+// Un horario puede ser «cada 2 semanas»: dos cursos comparten día y hora y se turnan (ej. 6to B y 6to C).
+let crono=[], editBloque=null, confirmDelBloque=false, showCrono=true, cronoSem=0;
 try{showCrono=localStorage.getItem("aula-crono")!=="0"}catch(_){}
 const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 const aMin=h=>{const [a,b]=String(h).split(":").map(Number); return a*60+(b||0);};
+// número de semana (de lunes a domingo) de una fecha; sirve para saber a quién le toca
+const semanaDe=d=>Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5+3)/7);
+const lunesDe=sem=>{const d=new Date((sem*7-3)*864e5); return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());};
+const isoDia=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const ddmm=d=>`${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}`;
+const semRef=b=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(b.semana1||""); return m?semanaDe(new Date(+m[1],m[2]-1,+m[3])):0;};
+const alterna=b=>b.frec==="alt";
+const tocaEn=(b,sem)=>!alterna(b)||Math.abs(sem-semRef(b))%2===0;
+// dos horarios chocan si se pisan en la hora y alguna semana coinciden
+const chocan=(a,b)=>a.dia===b.dia&&aMin(a.desde)<aMin(b.hasta)&&aMin(b.desde)<aMin(a.hasta)&&(!alterna(a)||!alterna(b)||Math.abs(semRef(a)-semRef(b))%2===0);
+const frecTxt=b=>alterna(b)?`cada 2 semanas (le toca la semana del ${ddmm(lunesDe(semRef(b)))})`:"";
 const ahoraMin=()=>{const d=new Date(); return {dia:d.getDay(),min:d.getHours()*60+d.getMinutes()};};
 const cursoDe=b=>cursos[b.curso]&&!cursos[b.curso].borrado?cursos[b.curso]:null;
 const nombreBloque=b=>{const c=cursoDe(b), m=c&&c.materias.find(x=>x.id===b.materia); return {curso:c?c.nombre:b.cursoNombre||"Curso", materia:m?m.nombre:b.materiaNombre||""};};
 const colorDe=b=>{const i=visibles().findIndex(c=>c.id===b.curso); return i<0?5:i%6;};
 function usoAhora(){
-  const n=ahoraMin(), en=crono.find(b=>b.dia===n.dia&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta));
+  const n=ahoraMin(), hoy=new Date(), en=crono.find(b=>b.dia===n.dia&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta)&&tocaEn(b,semanaDe(hoy)));
   let prox=null;
-  for(let k=0;k<7&&!prox;k++){const dia=(n.dia+k)%7;
-    const l=crono.filter(b=>b.dia===dia&&(k>0||aMin(b.desde)>n.min)).sort((a,b)=>aMin(a.desde)-aMin(b.desde));
+  for(let k=0;k<14&&!prox;k++){const dia=(n.dia+k)%7, sem=semanaDe(new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()+k));
+    const l=crono.filter(b=>b.dia===dia&&tocaEn(b,sem)&&(k>0||aMin(b.desde)>n.min)).sort((a,b)=>aMin(a.desde)-aMin(b.desde));
     if(l.length) prox={b:l[0],k};}
   return {en,prox};
 }
@@ -804,7 +816,7 @@ function renderAhora(){
   const el=$("salaAhora");
   el.hidden=!S()||!loaded||!crono.length; if(el.hidden)return;
   const {en,prox}=usoAhora();
-  const cuando=p=>p.k===0?"hoy":p.k===1?"mañana":"el "+DIAS[p.b.dia].toLowerCase();
+  const cuando=p=>p.k===0?"hoy":p.k===1?"mañana":(p.k>=7?"el otro ":"el ")+DIAS[p.b.dia].toLowerCase();
   if(en){const nb=nombreBloque(en);
     el.innerHTML=`<span class="dot uso"></span>En uso ahora: <button type="button" class="linklike" data-bloquego="${en.id}">${esc(nb.curso)} · ${esc(nb.materia)}</button> hasta las ${en.hasta}${en.docente?` · ${esc(en.docente)}`:""}`;}
   else el.innerHTML=`<span class="dot libre"></span>Libre ahora${prox?` · próximo: <button type="button" class="linklike" data-bloquego="${prox.b.id}">${esc(nombreBloque(prox.b).curso)} · ${esc(nombreBloque(prox.b).materia)}</button> ${cuando(prox)} a las ${prox.b.desde}`:""}`;
@@ -813,6 +825,7 @@ setInterval(()=>{ if(S()&&loaded){renderAhora(); if(showCrono&&!editBloque) rend
 function cronoFormHTML(){
   const nuevo=editBloque==="nuevo", b=nuevo?{dia:Math.min(6,Math.max(1,new Date().getDay())),desde:"08:00",hasta:"09:20",curso:current||"",materia:course()?mat(course()).id:"",docente:"",nota:""}:crono.find(x=>x.id===editBloque);
   if(!b)return "";
+  const esta=semanaDe(new Date()), leToca=!alterna(b)||tocaEn(b,esta);
   const cs=visibles(), c=cursos[b.curso]&&!cursos[b.curso].borrado?cursos[b.curso]:cs[0];
   return `<form class="cronoform" id="cronoForm" data-id="${nuevo?"":b.id}">
     <label>Día<select id="cbDia">${[1,2,3,4,5,6].map(d=>`<option value="${d}" ${b.dia===d?"selected":""}>${DIAS[d]}</option>`).join("")}</select></label>
@@ -820,8 +833,12 @@ function cronoFormHTML(){
     <label>Hasta<input type="time" id="cbHasta" value="${b.hasta}" step="300" required></label>
     <label>Curso<select id="cbCurso">${cs.map(x=>`<option value="${x.id}" ${c&&x.id===c.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select></label>
     <label>Materia<select id="cbMat">${c?c.materias.map(m=>`<option value="${m.id}" ${m.id===b.materia?"selected":""}>${esc(m.nombre)}</option>`).join(""):""}</select></label>
+    <label>Frecuencia<select id="cbFrec"><option value="">Todas las semanas</option><option value="alt" ${alterna(b)?"selected":""}>Cada 2 semanas</option></select></label>
+    <label id="cbTocaL" ${alterna(b)?"":"hidden"}>¿Cuándo le toca?<select id="cbToca">
+      <option value="0" ${leToca?"selected":""}>Esta semana (del ${ddmm(lunesDe(esta))})</option>
+      <option value="1" ${leToca?"":"selected"}>La semana que viene (del ${ddmm(lunesDe(esta+1))})</option></select></label>
     <label>Docente<input type="text" id="cbDoc" value="${esc(b.docente||"")}" maxlength="80" placeholder="Quién da la clase"></label>
-    <label class="wide">Nota<input type="text" id="cbNota" value="${esc(b.nota||"")}" maxlength="140" placeholder="Opcional, ej. cada 15 días"></label>
+    <label class="wide">Nota<input type="text" id="cbNota" value="${esc(b.nota||"")}" maxlength="140" placeholder="Opcional"></label>
     <div class="cfacts">
       ${nuevo?"":confirmDelBloque?`<button type="button" class="danger solid" id="cbDelYes">Sí, borrar este horario</button>`:`<button type="button" class="ghost danger" id="cbDel">${ic("trash")}Borrar</button>`}
       <span style="flex:1"></span><button type="button" class="ghost" id="cbCancel">Cancelar</button><button class="primary" type="submit">${ic("check")}Guardar</button>
@@ -837,25 +854,33 @@ function renderCrono(){
       <p class="note" style="margin:2px 0 0">Quién usa ${esc(s.nombre)} cada día. Tocá un horario para ver ese curso y materia en el plano; los espacios vacíos son horarios libres.</p></div>
       ${readOnly||!showCrono?"":visibles().length?`<button type="button" class="primary" id="cbNuevo">${ic("plus")}Agregar horario</button>`:`<span class="note">Creá un curso para cargar horarios.</span>`}</div>`;
   if(!showCrono){box.innerHTML=head; return;}
-  const n=ahoraMin(), dias=[1,2,3,4,5].concat(crono.some(b=>b.dia===6)?[6]:[]).concat(crono.some(b=>b.dia===0)?[0]:[]);
+  // con horarios cada 2 semanas se puede mirar esta semana o la que viene
+  const hayAlt=crono.some(alterna); if(!hayAlt) cronoSem=0;
+  const sem=semanaDe(new Date())+cronoSem, lun=lunesDe(sem);
+  const semBar=hayAlt?`<div class="semsel" role="group" aria-label="Semana">${[0,1].map(o=>`<button type="button" data-cronosem="${o}" aria-pressed="${cronoSem===o}">${o?"La semana que viene":"Esta semana"} · ${ddmm(lunesDe(sem-cronoSem+o))}</button>`).join("")}
+    <span class="note">Los horarios «cada 2 semanas» que no tocan esa semana se ven atenuados.</span></div>`:"";
+  const n=cronoSem?{dia:-1,min:-1}:ahoraMin(), dias=[1,2,3,4,5].concat(crono.some(b=>b.dia===6)?[6]:[]).concat(crono.some(b=>b.dia===0)?[0]:[]);
   const ini=Math.floor(Math.min(7*60+30,...crono.map(b=>aMin(b.desde)))/60)*60;
   const fin=Math.ceil(Math.max(18*60,...crono.map(b=>aMin(b.hasta)))/60)*60, PX=0.9;
   const horas=[]; for(let h=ini;h<=fin;h+=60) horas.push(h);
   const col=d=>{
     const l=crono.filter(b=>b.dia===d).sort((a,b)=>aMin(a.desde)-aMin(b.desde)), hoy=d===n.dia;
-    return `<div class="cday ${hoy?"hoy":""}"><div class="cdh">${DIAS[d]}${hoy?" · hoy":""}</div>
+    const fecha=new Date(lun.getFullYear(),lun.getMonth(),lun.getDate()+(d+6)%7);
+    // los que se turnan comparten el lugar: cada uno ocupa media columna
+    const lado=b=>alterna(b)&&l.some(x=>x!==b&&alterna(x)&&aMin(x.desde)<aMin(b.hasta)&&aMin(b.desde)<aMin(x.hasta))?` half l${Math.abs(semRef(b))%2}`:"";
+    return `<div class="cday ${hoy?"hoy":""}"><div class="cdh">${DIAS[d]}${hayAlt?` ${ddmm(fecha)}`:""}${hoy?" · hoy":""}</div>
       <div class="ccol" style="--colh:${(fin-ini)*PX}px">
         ${hoy&&n.min>=ini&&n.min<=fin?`<div class="cnow" style="--top:${(n.min-ini)*PX}px" title="Ahora"></div>`:""}
         ${l.length?"":`<p class="note cfree">Libre todo el día</p>`}
-        ${l.map(b=>{const nb=nombreBloque(b), ahora=hoy&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta);
-          return `<div class="cb c${colorDe(b)} ${ahora?"now":""}" style="--top:${(aMin(b.desde)-ini)*PX}px;--h:${Math.max(30,(aMin(b.hasta)-aMin(b.desde))*PX)}px">
-            <button type="button" class="cbpick" data-bloquego="${b.id}" title="${esc(`${b.desde}–${b.hasta} · ${nb.curso} · ${nb.materia}${b.docente?" · "+b.docente:""}${b.nota?" · "+b.nota:""}`)}">
-              <time>${b.desde}–${b.hasta}</time><b>${esc(nb.curso)}</b><span>${esc(nb.materia)}</span>${b.docente?`<small>${esc(b.docente)}</small>`:""}</button>
+        ${l.map(b=>{const nb=nombreBloque(b), toca=tocaEn(b,sem), ahora=toca&&hoy&&aMin(b.desde)<=n.min&&n.min<aMin(b.hasta);
+          return `<div class="cb c${colorDe(b)} ${ahora?"now":""} ${toca?"":"notoca"}${lado(b)}" style="--top:${(aMin(b.desde)-ini)*PX}px;--h:${Math.max(30,(aMin(b.hasta)-aMin(b.desde))*PX)}px">
+            <button type="button" class="cbpick" data-bloquego="${b.id}" title="${esc(`${b.desde}–${b.hasta} · ${nb.curso} · ${nb.materia}${b.docente?" · "+b.docente:""}${alterna(b)?" · cada 2 semanas"+(toca?"":", esta no le toca"):""}${b.nota?" · "+b.nota:""}`)}">
+              <time>${b.desde}–${b.hasta}</time><b>${esc(nb.curso)}</b><span>${esc(nb.materia)}</span>${alterna(b)?`<small class="alt">${toca?"cada 2 semanas":"no le toca"}</small>`:""}${b.docente?`<small>${esc(b.docente)}</small>`:""}</button>
             ${readOnly?"":`<button type="button" class="icon cbedit" data-bloqueedit="${b.id}" title="Editar horario" aria-label="Editar horario">${ic("edit")}</button>`}
           </div>`;}).join("")}
       </div></div>`;
   };
-  box.innerHTML=head+(editBloque&&!readOnly?cronoFormHTML():"")+
+  box.innerHTML=head+(editBloque&&!readOnly?cronoFormHTML():"")+semBar+
     `<div class="cweek" style="--dias:${dias.length}">
       <div class="chours"><div class="cdh">&nbsp;</div><div class="ccol" style="--colh:${(fin-ini)*PX}px">${horas.map(h=>`<span style="--top:${(h-ini)*PX}px">${String(h/60).padStart(2,"0")}:00</span>`).join("")}</div></div>
       ${dias.map(col).join("")}
@@ -871,6 +896,7 @@ function irABloque(id){
 document.addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b)return;
   if(b.dataset.bloquego){irABloque(b.dataset.bloquego);return}
+  if(b.dataset.cronosem){cronoSem=+b.dataset.cronosem; renderCrono(); return}
   if(b.id==="cronoToggle"){showCrono=!showCrono; try{localStorage.setItem("aula-crono",showCrono?"1":"0")}catch(_){} renderCrono(); return}
   if(readOnly)return;
   if(b.id==="cbNuevo"){editBloque="nuevo"; confirmDelBloque=false; renderCrono(); $("cbDia").focus(); return}
@@ -883,6 +909,7 @@ document.addEventListener("click",e=>{
     renderCrono(); return}
 });
 document.addEventListener("change",e=>{
+  if(e.target.id==="cbFrec"){$("cbTocaL").hidden=e.target.value!=="alt"; return}
   if(e.target.id!=="cbCurso")return;
   const c=cursos[e.target.value]; $("cbMat").innerHTML=c?c.materias.map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join(""):"";
 });
@@ -893,14 +920,15 @@ document.addEventListener("submit",e=>{
   const msg=t=>{const m=$("cbMsg"); m.textContent=t; m.hidden=false;};
   if(!/^\d\d:\d\d$/.test(desde)||!/^\d\d:\d\d$/.test(hasta)) return msg("Completá el horario de inicio y de fin.");
   if(aMin(hasta)<=aMin(desde)) return msg("La hora de fin tiene que ser posterior a la de inicio.");
-  const choca=crono.find(x=>x.id!==id&&x.dia===dia&&aMin(x.desde)<aMin(hasta)&&aMin(desde)<aMin(x.hasta));
-  if(choca){const nb=nombreBloque(choca); return msg(`Se superpone con ${nb.curso} · ${nb.materia} (${choca.desde}–${choca.hasta}). La sala no puede estar ocupada dos veces.`);}
+  const frec=$("cbFrec").value==="alt"?"alt":"", semana1=frec?isoDia(lunesDe(semanaDe(new Date())+ +$("cbToca").value)):"";
+  const choca=crono.find(x=>x.id!==id&&chocan(x,{dia,desde,hasta,frec,semana1}));
+  if(choca){const nb=nombreBloque(choca); return msg(`Se superpone con ${nb.curso} · ${nb.materia} (${choca.desde}–${choca.hasta}${alterna(choca)?", cada 2 semanas":""}). La sala no puede estar ocupada dos veces.${alterna(choca)?" Si se turnan, elegí «Cada 2 semanas» y la otra semana.":" Si se turnan semana por medio, cambiá los dos horarios a «Cada 2 semanas»."}`);}
   const c=cursos[curso], m=c&&c.materias.find(x=>x.id===materia), ahora=Date.now();
-  const data={dia,desde,hasta,curso,materia,cursoNombre:c?c.nombre:"",materiaNombre:m?m.nombre:"",docente:$("cbDoc").value.trim(),nota:$("cbNota").value.trim(),
+  const data={dia,desde,hasta,frec,semana1,curso,materia,cursoNombre:c?c.nombre:"",materiaNombre:m?m.nombre:"",docente:$("cbDoc").value.trim(),nota:$("cbNota").value.trim(),
     autor:viejo?viejo.autor:currentEmail,t:viejo?viejo.t:ahora,editadoPor:currentEmail,editadoEn:ahora};
   db.doc(base()+"/cronograma/"+id).set(data)
     .then(()=>{toSync.add(sid); planilla(); setStatus("Horario guardado");
-      logAct(`${viejo?"Cambió en el cronograma":"Agregó al cronograma"}: ${DIAS[dia]} ${desde}–${hasta} · ${data.cursoNombre} · ${data.materiaNombre}${data.docente?" · "+data.docente:""}`,"","cronograma");})
+      logAct(`${viejo?"Cambió en el cronograma":"Agregó al cronograma"}: ${DIAS[dia]} ${desde}–${hasta}${frec?" "+frecTxt(data):""} · ${data.cursoNombre} · ${data.materiaNombre}${data.docente?" · "+data.docente:""}`,"","cronograma");})
     .catch(writeFailed);
   editBloque=null; renderCrono();
 });

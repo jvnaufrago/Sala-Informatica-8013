@@ -154,12 +154,14 @@ function sincronizarSala(salaId, token) {
   reemplazar(libro, "Comentarios", ["Sala", "Sobre", "Fecha y hora", "Autor", "Comentario", "Estado"], salaId, coms, 0);
 
   // Cronograma: ordenado por día de la semana (lunes primero) y hora
+  const frecuencia = b => { if (b.frec !== "alt") return "Todas las semanas";
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(b.semana1 || ""); return "Cada 2 semanas" + (m ? " (desde la semana del " + m[3] + "/" + m[2] + "/" + m[1] + ")" : ""); };
   const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
   const nombreCurso = b => { const c = cursos.find(x => x.id === b.curso && !x.borrado); const m = c && materiasDe(c).find(x => x.id === b.materia);
     return [c ? c.nombre : b.cursoNombre || "", m ? m.nombre : b.materiaNombre || ""]; };
   const horarios = sala.borrado ? [] : cronograma.slice().sort((a, b) => ((a.dia + 6) % 7) - ((b.dia + 6) % 7) || String(a.desde).localeCompare(String(b.desde)))
-    .map(b => [nombre, DIAS[b.dia] || "", b.desde || "", b.hasta || ""].concat(nombreCurso(b), [b.docente || "", b.nota || "", b.autor || "", b.editadoEn ? fecha(b.editadoEn) + " · " + (b.editadoPor || "") : ""]));
-  reemplazar(libro, "Cronograma", ["Sala", "Día", "Desde", "Hasta", "Curso", "Materia", "Docente", "Nota", "Cargado por", "Último cambio"], salaId, horarios, 0);
+    .map(b => [nombre, DIAS[b.dia] || "", b.desde || "", b.hasta || "", frecuencia(b)].concat(nombreCurso(b), [b.docente || "", b.nota || "", b.autor || "", b.editadoEn ? fecha(b.editadoEn) + " · " + (b.editadoPor || "") : ""]));
+  reemplazar(libro, "Cronograma", ["Sala", "Día", "Desde", "Hasta", "Frecuencia", "Curso", "Materia", "Docente", "Nota", "Cargado por", "Último cambio"], salaId, horarios, 0);
 
   // Tareas de cada PC: primero las pendientes
   const pcNombre = k => k === "doc" ? "Docente" : slots[+k] ? pcs[+k] : "";
